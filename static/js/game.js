@@ -44,6 +44,9 @@ let gameState = {
     judgmentText: '',
     judgmentTimer: 0,
     lanePressTime: [0, 0, 0, 0],
+    inCountdown: false,
+    countdownRemaining: 5,
+    countdownDuration: 5,
 };
 
 // UI Elements
@@ -98,6 +101,9 @@ async function startGame() {
         gameState.startTime = performance.now();
         gameState.currentBeat = 0;
         gameState.isPlaying = true;
+        gameState.inCountdown = true;
+        gameState.countdownRemaining = data.countdown_duration;
+        gameState.countdownDuration = data.countdown_duration;
         gameState.hitNotes.clear();
         gameState.score = 0;
         gameState.combo = 0;
@@ -178,6 +184,8 @@ async function updateGameState(dt) {
         gameState.score = data.score;
         gameState.combo = data.combo;
         gameState.gameOver = data.game_over;
+        gameState.inCountdown = data.in_countdown;
+        gameState.countdownRemaining = data.countdown_remaining;
 
         if (gameState.gameOver) {
             await showResults();
@@ -292,26 +300,47 @@ function renderGame() {
         ctx.fillText(LANE_KEYS[i].toUpperCase(), x + laneWidth / 2, 20);
     }
 
-    // Draw notes
-    if (gameState.beatmap && gameState.beatmap.notes) {
-        for (let i = 0; i < gameState.beatmap.notes.length; i++) {
-            const note = gameState.beatmap.notes[i];
-            const beatsUntilHit = note.beat - gameState.currentBeat;
-            const noteY = HIT_ZONE_Y + (beatsUntilHit * (SCREEN_HEIGHT - HIT_ZONE_Y) / 4);
+    // Draw countdown if in progress
+    if (gameState.inCountdown) {
+        const countdownNum = Math.ceil(gameState.countdownRemaining);
+        
+        // Draw semi-transparent overlay
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+        ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+        
+        // Draw countdown text
+        ctx.fillStyle = '#00ff64';
+        ctx.font = 'bold 120px Arial';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(countdownNum, SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2);
+        
+        // Draw "Get Ready!" text
+        ctx.fillStyle = '#64c8ff';
+        ctx.font = 'bold 40px Arial';
+        ctx.fillText('Get Ready!', SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2 + 100);
+    } else {
+        // Draw notes only after countdown finishes
+        if (gameState.beatmap && gameState.beatmap.notes) {
+            for (let i = 0; i < gameState.beatmap.notes.length; i++) {
+                const note = gameState.beatmap.notes[i];
+                const beatsUntilHit = note.beat - gameState.currentBeat;
+                const noteY = HIT_ZONE_Y + (beatsUntilHit * (SCREEN_HEIGHT - HIT_ZONE_Y) / 4);
 
-            // Only draw visible notes
-            if (noteY < SCREEN_HEIGHT && noteY > -100) {
-                const x = (note.lane + 0.5) * laneWidth;
-                
-                ctx.fillStyle = LANE_COLORS[note.lane];
-                ctx.beginPath();
-                ctx.arc(x, noteY, NOTE_SIZE / 2, 0, Math.PI * 2);
-                ctx.fill();
+                // Only draw visible notes
+                if (noteY < SCREEN_HEIGHT && noteY > -100) {
+                    const x = (note.lane + 0.5) * laneWidth;
+                    
+                    ctx.fillStyle = LANE_COLORS[note.lane];
+                    ctx.beginPath();
+                    ctx.arc(x, noteY, NOTE_SIZE / 2, 0, Math.PI * 2);
+                    ctx.fill();
 
-                // Note border
-                ctx.strokeStyle = '#fff';
-                ctx.lineWidth = 2;
-                ctx.stroke();
+                    // Note border
+                    ctx.strokeStyle = '#fff';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                }
             }
         }
     }
