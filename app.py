@@ -102,18 +102,32 @@ def handle_hit(session_id):
     lane = data.get('lane')
     current_beat = data.get('current_beat')
     
-    # Temporarily set current beat for hit detection
-    game_state.current_beat = current_beat
-    
     if not isinstance(lane, int) or not 0 <= lane < len(LANE_KEYS):
         return jsonify({'error': 'Invalid lane'}), 400
 
+    # Temporarily set current beat for hit detection
+    game_state.current_beat = current_beat
+
+    hit_note_id = None
+    best_note = None
+    best_diff = 0.3
+    for note_id, note in enumerate(game_state.beatmap.notes):
+        if note.is_hit or note.lane != lane:
+            continue
+        diff = abs(note.beat - current_beat)
+        if diff < best_diff:
+            best_note = note
+            best_diff = diff
+
     game_state.handle_key_press(LANE_KEYS[lane])
+    if best_note and best_note.is_hit:
+        hit_note_id = game_state.beatmap.notes.index(best_note)
     
     return jsonify({
         'score': game_state.score,
         'combo': game_state.combo,
         'judgment': game_state.judgment_text,
+        'hit_note_id': hit_note_id,
         'in_countdown': False,
     })
 

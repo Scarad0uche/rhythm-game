@@ -48,6 +48,7 @@ let gameState = {
     countdownRemaining: 5,
     countdownDuration: 5,
 };
+let updatePending = false;
 
 // UI Elements
 const canvas = document.getElementById('game-canvas');
@@ -105,6 +106,11 @@ async function startGame() {
         gameState.countdownRemaining = data.countdown_duration;
         gameState.countdownDuration = data.countdown_duration;
         gameState.hitNotes.clear();
+        gameState.lanePressTime = [0, 0, 0, 0];
+        gameState.judgmentText = '';
+        gameState.judgmentTimer = 0;
+        gameState.inCountdown = true;
+        gameState.countdownRemaining = data.countdown_duration;
         gameState.score = 0;
         gameState.combo = 0;
         gameState.maxCombo = 0;
@@ -136,6 +142,18 @@ function handleKeyPress(e) {
 }
 
 async function handleNoteHit(lane) {
+    let targetNote = null;
+    let bestDiff = 0.3;
+    for (const note of gameState.beatmap.notes) {
+        if (gameState.hitNotes.has(note.id) || note.lane !== lane) continue;
+        const diff = Math.abs(note.beat - gameState.currentBeat);
+        if (diff < bestDiff) {
+            targetNote = note;
+            bestDiff = diff;
+        }
+    }
+    if (targetNote) gameState.hitNotes.add(targetNote.id);
+
     try {
         const response = await fetch(`/api/game/${gameState.sessionId}/hit`, {
             method: 'POST',
@@ -151,6 +169,12 @@ async function handleNoteHit(lane) {
         gameState.combo = data.combo;
         gameState.judgmentText = data.judgment;
         gameState.judgmentTimer = 0.3;
+        if (targetNote && targetNote.id !== data.hit_note_id) {
+            gameState.hitNotes.delete(targetNote.id);
+        }
+        if (data.hit_note_id !== null) {
+            gameState.hitNotes.add(data.hit_note_id);
+        }
 
         // Update counts (we need to track this client-side)
         if (data.judgment === 'PERFECT') {
@@ -166,12 +190,14 @@ async function handleNoteHit(lane) {
         gameState.maxCombo = Math.max(gameState.maxCombo, gameState.combo);
         updateGameUI();
     } catch (error) {
+        if (targetNote) gameState.hitNotes.delete(targetNote.id);
         console.error('Error handling hit:', error);
     }
 }
 
 async function updateGameState(dt) {
-    if (!gameState.isPlaying) return;
+    if (!gameState.isPlaying || updatePending) return;
+    updatePending = true;
 
     try {
         const response = await fetch(`/api/game/${gameState.sessionId}/update`, {
@@ -184,14 +210,14 @@ async function updateGameState(dt) {
         gameState.score = data.score;
         gameState.combo = data.combo;
         gameState.gameOver = data.game_over;
-        gameState.inCountdown = data.in_countdown;
-        gameState.countdownRemaining = data.countdown_remaining;
 
         if (gameState.gameOver) {
             await showResults();
         }
     } catch (error) {
         console.error('Error updating game state:', error);
+    } finally {
+        updatePending = false;
     }
 }
 
@@ -242,11 +268,16 @@ function gameLoop(now) {
 
     if (gameState.isPlaying && gameState.startTime) {
         const elapsed = (now - gameState.startTime) / 1000; // Convert to seconds
+        gameState.inCountdown = elapsed < gameState.countdownDuration;
+        gameState.countdownRemaining = Math.max(0, gameState.countdownDuration - elapsed);
         gameState.currentBeat = Math.max(0, elapsed - gameState.countdownDuration) /
             gameState.beatmap.beat_duration;
 
-        // Update game state every frame
-        updateGameState(1 / 60); // Assume 60 FPS
+        // Poll less often, without overlapping requests.
+        if (now - (gameState.lastUpdateTime || 0) >= 100) {
+            gameState.lastUpdateTime = now;
+            updateGameState(0.1);
+        }
 
         // Update judgment timer
         if (gameState.judgmentTimer > 0) {
@@ -331,6 +362,7 @@ function renderGame() {
         if (gameState.beatmap && gameState.beatmap.notes) {
             for (let i = 0; i < gameState.beatmap.notes.length; i++) {
                 const note = gameState.beatmap.notes[i];
+                if (gameState.hitNotes.has(note.id)) continue;
                 const beatsUntilHit = note.beat - gameState.currentBeat;
                 const noteY = HIT_ZONE_Y - (beatsUntilHit * NOTE_SPEED);
 
