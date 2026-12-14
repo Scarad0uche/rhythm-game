@@ -14,9 +14,9 @@ const LANE_COLORS = [
     '#64ff96',  // Green
     '#ffc864',  // Orange
 ];
-const HIT_ZONE_Y = 100;
+const HIT_ZONE_Y = SCREEN_HEIGHT - 110;
 const NOTE_SIZE = 40;
-const NOTE_SPEED = (SCREEN_HEIGHT - HIT_ZONE_Y) / 4; // pixels per beat
+const NOTE_SPEED = HIT_ZONE_Y / 4; // pixels per beat
 
 // Colors
 const COLOR_PERFECT = '#00ff64';
@@ -123,7 +123,7 @@ async function startGame() {
 }
 
 function handleKeyPress(e) {
-    if (!gameState.isPlaying) return;
+    if (!gameState.isPlaying || gameState.inCountdown || e.repeat) return;
 
     const key = e.key.toLowerCase();
     const laneIndex = LANE_KEYS.indexOf(key);
@@ -242,7 +242,8 @@ function gameLoop(now) {
 
     if (gameState.isPlaying && gameState.startTime) {
         const elapsed = (now - gameState.startTime) / 1000; // Convert to seconds
-        gameState.currentBeat = elapsed / gameState.beatmap.beat_duration;
+        gameState.currentBeat = Math.max(0, elapsed - gameState.countdownDuration) /
+            gameState.beatmap.beat_duration;
 
         // Update game state every frame
         updateGameState(1 / 60); // Assume 60 FPS
@@ -292,12 +293,18 @@ function renderGame() {
         ctx.lineTo(x + laneWidth, HIT_ZONE_Y);
         ctx.stroke();
 
-        // Lane label
+        // Key control at the bottom of each lane
+        const keyY = SCREEN_HEIGHT - 78;
+        ctx.fillStyle = gameState.lanePressTime[i] > 0 ? LANE_COLORS[i] : 'rgba(0, 0, 0, 0.7)';
+        ctx.strokeStyle = LANE_COLORS[i];
+        ctx.lineWidth = 2;
+        ctx.fillRect(x + laneWidth / 2 - 34, keyY, 68, 54);
+        ctx.strokeRect(x + laneWidth / 2 - 34, keyY, 68, 54);
         ctx.fillStyle = '#fff';
-        ctx.font = 'bold 20px Arial';
+        ctx.font = 'bold 28px Arial';
         ctx.textAlign = 'center';
-        ctx.textBaseline = 'top';
-        ctx.fillText(LANE_KEYS[i].toUpperCase(), x + laneWidth / 2, 20);
+        ctx.textBaseline = 'middle';
+        ctx.fillText(LANE_KEYS[i].toUpperCase(), x + laneWidth / 2, keyY + 27);
     }
 
     // Draw countdown if in progress
@@ -325,7 +332,7 @@ function renderGame() {
             for (let i = 0; i < gameState.beatmap.notes.length; i++) {
                 const note = gameState.beatmap.notes[i];
                 const beatsUntilHit = note.beat - gameState.currentBeat;
-                const noteY = HIT_ZONE_Y + (beatsUntilHit * (SCREEN_HEIGHT - HIT_ZONE_Y) / 4);
+                const noteY = HIT_ZONE_Y - (beatsUntilHit * NOTE_SPEED);
 
                 // Only draw visible notes
                 if (noteY < SCREEN_HEIGHT && noteY > -100) {

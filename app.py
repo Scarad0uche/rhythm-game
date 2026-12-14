@@ -7,7 +7,7 @@ from flask import Flask, render_template, jsonify, request
 from flask_cors import CORS
 import json
 import time
-from main import BeatMap, GameState, Difficulty, JudgmentType
+from main import BeatMap, GameState, Difficulty, JudgmentType, LANE_KEYS
 
 app = Flask(__name__, template_folder='templates', static_folder='static')
 CORS(app)
@@ -51,6 +51,7 @@ def create_game():
     session_counter += 1
     
     game_state = GameState(difficulty_map.get(difficulty, Difficulty.NORMAL))
+    game_state.start_time += GAME_START_COUNTDOWN
     game_sessions[session_id] = {
         'state': game_state,
         'creation_time': time.time()
@@ -104,9 +105,10 @@ def handle_hit(session_id):
     # Temporarily set current beat for hit detection
     game_state.current_beat = current_beat
     
-    # Map lane to pygame key (D=0, F=1, J=2, K=3)
-    lane_keys = [1073741904, 1073741905, 1073741906, 1073741907]  # Dummy keys
-    game_state.handle_key_press(lane_keys[lane] if lane < 4 else 0)
+    if not isinstance(lane, int) or not 0 <= lane < len(LANE_KEYS):
+        return jsonify({'error': 'Invalid lane'}), 400
+
+    game_state.handle_key_press(LANE_KEYS[lane])
     
     return jsonify({
         'score': game_state.score,
