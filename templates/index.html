@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎵 Rhythm Game</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div id="game-container">
+        <!-- Menu Screen -->
+        <div id="menu-screen" class="screen active">
+            <div class="menu-content">
+                <h1>🎵 RHYTHM GAME</h1>
+                <p class="subtitle">Press D, F, J, K to hit notes to the beat!</p>
+                
+                <div class="difficulty-selector">
+                    <p>Select Difficulty:</p>
+                    <div class="difficulty-buttons">
+                        <button class="difficulty-btn" data-difficulty="EASY">EASY</button>
+                        <button class="difficulty-btn active" data-difficulty="NORMAL">NORMAL</button>
+                        <button class="difficulty-btn" data-difficulty="HARD">HARD</button>
+                    </div>
+                </div>
+                
+                <button id="start-btn" class="btn btn-primary">START GAME</button>
+                
+                <div class="instructions">
+                    <h3>How to Play:</h3>
+                    <ul>
+                        <li><strong>D, F, J, K</strong> - Hit notes in each lane</li>
+                        <li>Hit notes when they reach the <strong>hit zone line</strong></li>
+                        <li>Build a <strong>combo</strong> for more points</li>
+                        <li><strong>Timing matters!</strong> PERFECT (±0.1s), GOOD (±0.2s), BAD (±0.3s)</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- Game Screen -->
+        <div id="game-screen" class="screen">
+            <canvas id="game-canvas" width="1200" height="800"></canvas>
+            
+            <div class="game-ui">
+                <div class="ui-left">
+                    <div class="score-display">
+                        <span class="label">SCORE</span>
+                        <span class="value" id="score-display">0</span>
+                    </div>
+                </div>
+                
+                <div class="ui-center">
+                    <div class="combo-display">
+                        <span id="combo-display">0</span>
+                        <span class="label">COMBO</span>
+                    </div>
+                </div>
+                
+                <div class="ui-right">
+                    <div class="stats">
+                        <span id="perfect-count">0</span>/<span id="good-count">0</span>/<span id="bad-count">0</span>/<span id="miss-count">0</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div id="judgment-display" class="judgment"></div>
+        </div>
+
+        <!-- Results Screen -->
+        <div id="results-screen" class="screen">
+            <div class="results-content">
+                <h1>RESULTS</h1>
+                
+                <div class="results-grid">
+                    <div class="result-item">
+                        <span class="label">Final Score</span>
+                        <span class="value" id="final-score">0</span>
+                    </div>
+                    
+                    <div class="result-item">
+                        <span class="label">Max Combo</span>
+                        <span class="value" id="final-combo">0</span>
+                    </div>
+                    
+                    <div class="result-item">
+                        <span class="label">Accuracy</span>
+                        <span class="value" id="final-accuracy">0%</span>
+                    </div>
+                </div>
+                
+                <div class="results-breakdown">
+                    <div class="breakdown-item perfect">
+                        <span class="label">PERFECT</span>
+                        <span class="value" id="result-perfect">0</span>
+                    </div>
+                    <div class="breakdown-item good">
+                        <span class="label">GOOD</span>
+                        <span class="value" id="result-good">0</span>
+                    </div>
+                    <div class="breakdown-item bad">
+                        <span class="label">BAD</span>
+                        <span class="value" id="result-bad">0</span>
+                    </div>
+                    <div class="breakdown-item miss">
+                        <span class="label">MISS</span>
+                        <span class="value" id="result-miss">0</span>
+                    </div>
+                </div>
+                
+                <button id="play-again-btn" class="btn btn-primary">PLAY AGAIN</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/game.js') }}"></script>
+</body>
+</html>

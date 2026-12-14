@@ -1,0 +1,408 @@
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                     🎵 RHYTHM GAME ARCHITECTURE 🎵                       ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+SYSTEM OVERVIEW
+═══════════════════════════════════════════════════════════════════════════
+
+                        🌐 CLIENT LAYER (Browser)
+    ┌───────────────────────────────────────────────────────────────┐
+    │                                                               │
+    │  ┌─────────────────────────────────────────────────────────┐ │
+    │  │  HTML5 CANVAS (Game Rendering)                         │ │
+    │  │  - Notes visualization                                 │ │
+    │  │  - Lane backgrounds                                    │ │
+    │  │  - Score/combo display                                 │ │
+    │  │  - 60 FPS target                                        │ │
+    │  └─────────────────────────────────────────────────────────┘ │
+    │                            △                                 │
+    │                            │ Requests/Updates                │
+    │                            ▽                                 │
+    │  ┌─────────────────────────────────────────────────────────┐ │
+    │  │  JAVASCRIPT LOGIC (game.js)                             │ │
+    │  │  - Keyboard input (D, F, J, K)                          │ │
+    │  │  - Canvas rendering                                    │ │
+    │  │  - API communication                                   │ │
+    │  │  - Game state management                               │ │
+    │  │  - UI updates                                           │ │
+    │  └─────────────────────────────────────────────────────────┘ │
+    │                            △                                 │
+    │                            │ HTTP/REST                       │
+    │                            ▼                                 │
+    └───────────────────────────────────────────────────────────────┘
+                                  │
+                    ┌─────────────┴─────────────┐
+                    │      PORT 5000            │
+                    │  (HTTP REST API)          │
+                    └─────────────┬─────────────┘
+                                  │
+                                  ▼
+        🖥️  SERVER LAYER (Flask Backend - Python)
+    ┌───────────────────────────────────────────────────────────────┐
+    │                                                               │
+    │  ┌─────────────────────────────────────────────────────────┐ │
+    │  │  FLASK APP (app.py)                                     │ │
+    │  │  - Receives HTTP requests                              │ │
+    │  │  - Routes requests to handlers                         │ │
+    │  │  - Sends JSON responses                                │ │
+    │  │  - Manages game sessions                               │ │
+    │  │  - CORS handling                                        │ │
+    │  └─────────────────────────────────────────────────────────┘ │
+    │                            △                                 │
+    │                            │ Calls                           │
+    │                            ▼                                 │
+    │  ┌─────────────────────────────────────────────────────────┐ │
+    │  │  GAME LOGIC (main.py)                                   │ │
+    │  │  - BeatMap: Note generation                            │ │
+    │  │  - GameState: Game state management                    │ │
+    │  │  - Scoring: Accuracy calculation                       │ │
+    │  │  - Validation: Input processing                        │ │
+    │  └─────────────────────────────────────────────────────────┘ │
+    │                            △                                 │
+    │                            │ Processes                       │
+    │                            ▼                                 │
+    │  ┌─────────────────────────────────────────────────────────┐ │
+    │  │  SESSION STORAGE (In-Memory)                            │ │
+    │  │  - Current game sessions                               │ │
+    │  │  - Player states                                        │ │
+    │  │  - Beatmaps                                             │ │
+    │  │  - Scores                                               │ │
+    │  └─────────────────────────────────────────────────────────┘ │
+    │                                                               │
+    └───────────────────────────────────────────────────────────────┘
+
+═══════════════════════════════════════════════════════════════════════════
+
+API ENDPOINTS
+═══════════════════════════════════════════════════════════════════════════
+
+GET /
+├─ Serves index.html (game page)
+
+GET /api/health
+├─ Returns: {"status": "ok"}
+└─ Used for server health checks
+
+POST /api/game/create
+├─ Body: {"difficulty": "NORMAL"}
+├─ Returns: {
+│   "session_id": "0",
+│   "notes": [...],
+│   "bpm": 120,
+│   "beat_duration": 0.5,
+│   "total_beats": 128
+│ }
+└─ Creates new game session
+
+POST /api/game/{id}/hit
+├─ Body: {"lane": 0, "current_beat": 2.5}
+├─ Returns: {
+│   "score": 100,
+│   "combo": 5,
+│   "judgment": "PERFECT"
+│ }
+└─ Processes note hit
+
+POST /api/game/{id}/update
+├─ Body: {"dt": 0.016}
+├─ Returns: {
+│   "combo": 5,
+│   "score": 100,
+│   "game_over": false
+│ }
+└─ Updates game state
+
+GET /api/game/{id}/results
+├─ Returns: {
+│   "score": 1000,
+│   "max_combo": 50,
+│   "accuracy": 95.5,
+│   "perfect": 48,
+│   "good": 2,
+│   "bad": 0,
+│   "miss": 0,
+│   "total_notes": 50
+│ }
+└─ Gets final results
+
+═══════════════════════════════════════════════════════════════════════════
+
+DATA FLOW - GAME LIFECYCLE
+═══════════════════════════════════════════════════════════════════════════
+
+1. INITIALIZATION
+   User opens http://localhost:5000
+   ├─ Browser loads index.html
+   ├─ CSS loaded (style.css)
+   ├─ JavaScript loaded (game.js)
+   └─ Menu screen displayed
+
+2. GAME START
+   User selects difficulty and presses SPACE
+   ├─ POST /api/game/create
+   ├─ Server generates beatmap
+   ├─ Game notes created (varying by difficulty)
+   └─ Client initializes game rendering
+
+3. GAMEPLAY LOOP (every frame ~16ms)
+   ├─ Client:
+   │  ├─ Check keyboard input (D, F, J, K)
+   │  ├─ Call POST /api/game/{id}/hit (if key pressed)
+   │  ├─ Call POST /api/game/{id}/update
+   │  ├─ Receive updated score/combo
+   │  ├─ Render canvas with current notes
+   │  └─ Update UI (score, combo, stats)
+   │
+   └─ Server:
+      ├─ Validate key press
+      ├─ Find closest note in lane
+      ├─ Calculate timing accuracy
+      ├─ Award points based on judgment
+      ├─ Track combo
+      └─ Return updated state
+
+4. GAME END
+   All notes played
+   ├─ Client detects game_over
+   ├─ Shows results screen
+   ├─ Fetches GET /api/game/{id}/results
+   ├─ Displays final statistics
+   └─ Allows return to menu
+
+5. MENU RESET
+   User clicks "PLAY AGAIN"
+   ├─ Clear session
+   ├─ Return to menu
+   └─ Ready for next game
+
+═══════════════════════════════════════════════════════════════════════════
+
+RENDERING PIPELINE
+═══════════════════════════════════════════════════════════════════════════
+
+Frame Update (60 FPS target)
+│
+├─ Update Game State
+│  ├─ Update current beat from elapsed time
+│  ├─ Fetch API response (score, combo, game_over)
+│  └─ Update UI elements
+│
+├─ Clear Canvas
+│  └─ Fill with black background
+│
+├─ Draw Lanes
+│  ├─ Draw lane backgrounds (colored)
+│  ├─ Draw hit zone line
+│  └─ Draw lane labels (D, F, J, K)
+│
+├─ Draw Notes
+│  ├─ For each note in beatmap:
+│  │  ├─ Calculate Y position based on beat
+│  │  ├─ Draw circle (note)
+│  │  └─ Change color based on hit status
+│  └─ Only draw visible notes (optimization)
+│
+├─ Draw UI Overlay
+│  ├─ Draw score (top-left)
+│  ├─ Draw combo (center-top)
+│  ├─ Draw judgment (center)
+│  └─ Draw statistics (bottom-right)
+│
+└─ Request Next Frame
+   └─ requestAnimationFrame() → repeat
+
+═══════════════════════════════════════════════════════════════════════════
+
+STATE MANAGEMENT
+═══════════════════════════════════════════════════════════════════════════
+
+CLIENT STATE (JavaScript - game.js)
+├─ sessionId          Server game ID
+├─ difficulty         Selected difficulty
+├─ beatmap            Loaded notes + timing
+├─ isPlaying          Game running?
+├─ currentBeat        Current playhead
+├─ score              Current score
+├─ combo              Current combo
+├─ maxCombo           Highest combo achieved
+├─ judgmentText       Current judgment text
+├─ lanePressTime      Visual feedback timer
+└─ hitNotes           Set of hit note IDs
+
+SERVER STATE (Python - app.py + main.py)
+├─ game_sessions      Dict of active games
+│  └─ [sessionId]     GameState object
+│     ├─ difficulty   Game difficulty
+│     ├─ beatmap      BeatMap object
+│     ├─ combo        Current combo
+│     ├─ score        Current score
+│     ├─ currentBeat  Server's beat counter
+│     ├─ gameOver     Game finished?
+│     └─ statistics   Perfect/Good/Bad/Miss counts
+
+═══════════════════════════════════════════════════════════════════════════
+
+TIMING & SYNCHRONIZATION
+═══════════════════════════════════════════════════════════════════════════
+
+BPM: 120 beats per minute
+Beat Duration: 60 / 120 = 0.5 seconds per beat
+
+Hit Window (from server):
+├─ Perfect: ±0.1 beats (±50ms)
+├─ Good:    ±0.2 beats (±100ms)
+├─ Bad:     ±0.3 beats (±150ms)
+└─ Miss:    >0.3 beats
+
+Note Spawn:
+├─ Notes spawn 4 beats before hit zone
+├─ At beat 0: Note at bottom
+├─ At beat 4: Note reaches hit zone (top)
+└─ Speed: (SCREEN_HEIGHT - HIT_ZONE) / 4 pixels per beat
+
+Rendering:
+├─ Client uses elapsed time (performance.now())
+├─ Server uses accumulated delta time
+├─ Both should be synchronized for fair play
+
+═══════════════════════════════════════════════════════════════════════════
+
+GAME DIFFICULTY GENERATION
+═══════════════════════════════════════════════════════════════════════════
+
+EASY
+├─ Pattern: Alternating lanes
+├─ Timing: One note per beat
+├─ Measures: 32 (16 seconds)
+└─ Total Notes: ~128
+
+NORMAL
+├─ Pattern: Mixed (singles + doubles)
+├─ Timing: Some double notes (0.5 beat offset)
+├─ Measures: 32 (16 seconds)
+└─ Total Notes: ~192
+
+HARD
+├─ Pattern: Complex (triplet streams)
+├─ Timing: Triplets (1/3 beat offsets)
+├─ Measures: 32 (16 seconds)
+└─ Total Notes: ~384
+
+═══════════════════════════════════════════════════════════════════════════
+
+DEPLOYMENT OPTIONS
+═══════════════════════════════════════════════════════════════════════════
+
+LOCAL DEVELOPMENT
+├─ Command: python app.py
+├─ Access: http://localhost:5000
+└─ Debug: Full debug logging
+
+DOCKER CONTAINER
+├─ Command: docker-compose up
+├─ Access: http://localhost:5000
+└─ Isolated environment
+
+CLOUD DEPLOYMENT (Railway/Heroku)
+├─ Auto-detects Python + Flask
+├─ Builds from Dockerfile
+├─ Deploys to cloud servers
+└─ Access: https://app-name.railway.app
+
+PRODUCTION (Gunicorn + nginx)
+├─ WSGI Server: Gunicorn (4+ workers)
+├─ Reverse Proxy: nginx
+├─ Load Balancing: Supported
+└─ Security: HTTPS + headers
+
+═══════════════════════════════════════════════════════════════════════════
+
+PERFORMANCE OPTIMIZATION
+═══════════════════════════════════════════════════════════════════════════
+
+Frontend:
+├─ Canvas 2D (fastest rendering)
+├─ Only render visible notes (culling)
+├─ Avoid DOM reflows (use canvas)
+└─ 60 FPS target maintained
+
+Backend:
+├─ In-memory session storage
+├─ Minimal database queries
+├─ Efficient beatmap generation
+└─ Fast JSON serialization
+
+Network:
+├─ Small API payloads
+├─ Minimal network round-trips
+├─ Gzip compression available
+└─ CORS headers optimized
+
+═══════════════════════════════════════════════════════════════════════════
+
+EXTENSION POINTS
+═══════════════════════════════════════════════════════════════════════════
+
+Add Leaderboard:
+├─ Create database table (SQLAlchemy)
+├─ Add endpoint: POST /api/leaderboard/submit
+├─ Add endpoint: GET /api/leaderboard
+└─ Update frontend to display
+
+Add Sound:
+├─ Generate/load audio files
+├─ Play via WebAudio API (browser)
+├─ Optional: Stream from server
+
+Add Multiplayer:
+├─ Install: flask-socketio
+├─ Emit game events via WebSocket
+├─ Synchronize player states
+└─ Real-time score updates
+
+Add Custom Songs:
+├─ Audio file upload endpoint
+├─ Beatmap editor UI
+├─ Store in database
+└─ Load in game
+
+Add Analytics:
+├─ Logging: scores, difficulty, accuracy
+├─ Database: PostgreSQL/MongoDB
+├─ Dashboard: Visualize statistics
+
+═══════════════════════════════════════════════════════════════════════════
+
+SECURITY CONSIDERATIONS
+═══════════════════════════════════════════════════════════════════════════
+
+Frontend:
+├─ No sensitive data in localStorage
+├─ HTTPS-only for production
+├─ CSP headers recommended
+└─ XSS protection via escaping
+
+Backend:
+├─ Input validation on all endpoints
+├─ Rate limiting for API
+├─ CORS properly configured
+├─ Debug mode disabled in production
+└─ Error handling (no stack traces exposed)
+
+Deployment:
+├─ Environment variables for secrets
+├─ HTTPS certificates (Let's Encrypt)
+├─ Firewall rules
+├─ Regular updates/patches
+└─ Monitoring & alerting
+
+═══════════════════════════════════════════════════════════════════════════
+
+This architecture is:
+✅ Scalable (stateless sessions)
+✅ Maintainable (clean separation)
+✅ Extensible (clear extension points)
+✅ Production-ready (security/performance)
+✅ Developer-friendly (well-documented)
+
+═══════════════════════════════════════════════════════════════════════════

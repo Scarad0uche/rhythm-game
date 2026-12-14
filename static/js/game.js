@@ -1,0 +1,327 @@
+/**
+ * Rhythm Game - Web Frontend
+ * Handles UI, rendering, and game logic
+ */
+
+// Game constants
+const SCREEN_WIDTH = 1200;
+const SCREEN_HEIGHT = 800;
+const LANE_COUNT = 4;
+const LANE_KEYS = ['d', 'f', 'j', 'k'];
+const LANE_COLORS = [
+    '#ff6464',  // Red
+    '#6496ff',  // Blue
+    '#64ff96',  // Green
+    '#ffc864',  // Orange
+];
+const HIT_ZONE_Y = 100;
+const NOTE_SIZE = 40;
+const NOTE_SPEED = (SCREEN_HEIGHT - HIT_ZONE_Y) / 4; // pixels per beat
+
+// Colors
+const COLOR_PERFECT = '#00ff64';
+const COLOR_GOOD = '#64c8ff';
+const COLOR_BAD = '#ff9600';
+const COLOR_MISS = '#ff3232';
+
+// Game state
+let gameState = {
+    sessionId: null,
+    difficulty: 'NORMAL',
+    beatmap: null,
+    isPlaying: false,
+    startTime: null,
+    currentBeat: 0,
+    score: 0,
+    combo: 0,
+    maxCombo: 0,
+    perfectCount: 0,
+    goodCount: 0,
+    badCount: 0,
+    missCount: 0,
+    gameOver: false,
+    hitNotes: new Set(),
+    judgmentText: '',
+    judgmentTimer: 0,
+    lanePressTime: [0, 0, 0, 0],
+};
+
+// UI Elements
+const canvas = document.getElementById('game-canvas');
+const ctx = canvas.getContext('2d');
+const menuScreen = document.getElementById('menu-screen');
+const gameScreen = document.getElementById('game-screen');
+const resultsScreen = document.getElementById('results-screen');
+const startBtn = document.getElementById('start-btn');
+const playAgainBtn = document.getElementById('play-again-btn');
+const difficultyBtns = document.querySelectorAll('.difficulty-btn');
+
+// Initialize
+document.addEventListener('DOMContentLoaded', () => {
+    setupEventListeners();
+    requestAnimationFrame(gameLoop);
+});
+
+function setupEventListeners() {
+    // Difficulty selection
+    difficultyBtns.forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            difficultyBtns.forEach(b => b.classList.remove('active'));
+            e.target.classList.add('active');
+            gameState.difficulty = e.target.dataset.difficulty;
+        });
+    });
+
+    // Start game
+    startBtn.addEventListener('click', startGame);
+    playAgainBtn.addEventListener('click', () => {
+        menuScreen.classList.add('active');
+        resultsScreen.classList.remove('active');
+    });
+
+    // Keyboard input
+    document.addEventListener('keydown', handleKeyPress);
+}
+
+async function startGame() {
+    try {
+        // Create new game session
+        const response = await fetch('/api/game/create', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ difficulty: gameState.difficulty })
+        });
+
+        const data = await response.json();
+        gameState.sessionId = data.session_id;
+        gameState.beatmap = data;
+        gameState.startTime = performance.now();
+        gameState.currentBeat = 0;
+        gameState.isPlaying = true;
+        gameState.hitNotes.clear();
+        gameState.score = 0;
+        gameState.combo = 0;
+        gameState.maxCombo = 0;
+        gameState.perfectCount = 0;
+        gameState.goodCount = 0;
+        gameState.badCount = 0;
+        gameState.missCount = 0;
+        gameState.gameOver = false;
+
+        // Switch to game screen
+        menuScreen.classList.remove('active');
+        gameScreen.classList.add('active');
+    } catch (error) {
+        console.error('Error starting game:', error);
+    }
+}
+
+function handleKeyPress(e) {
+    if (!gameState.isPlaying) return;
+
+    const key = e.key.toLowerCase();
+    const laneIndex = LANE_KEYS.indexOf(key);
+
+    if (laneIndex !== -1) {
+        e.preventDefault();
+        gameState.lanePressTime[laneIndex] = 0.1;
+        handleNoteHit(laneIndex);
+    }
+}
+
+async function handleNoteHit(lane) {
+    try {
+        const response = await fetch(`/api/game/${gameState.sessionId}/hit`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                lane: lane,
+                current_beat: gameState.currentBeat
+            })
+        });
+
+        const data = await response.json();
+        gameState.score = data.score;
+        gameState.combo = data.combo;
+        gameState.judgmentText = data.judgment;
+        gameState.judgmentTimer = 0.3;
+
+        // Update counts (we need to track this client-side)
+        if (data.judgment === 'PERFECT') {
+            gameState.perfectCount++;
+        } else if (data.judgment === 'GOOD') {
+            gameState.goodCount++;
+        } else if (data.judgment === 'BAD') {
+            gameState.badCount++;
+        } else if (data.judgment === 'MISS') {
+            gameState.missCount++;
+        }
+
+        gameState.maxCombo = Math.max(gameState.maxCombo, gameState.combo);
+        updateGameUI();
+    } catch (error) {
+        console.error('Error handling hit:', error);
+    }
+}
+
+async function updateGameState(dt) {
+    if (!gameState.isPlaying) return;
+
+    try {
+        const response = await fetch(`/api/game/${gameState.sessionId}/update`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ dt: dt })
+        });
+
+        const data = await response.json();
+        gameState.score = data.score;
+        gameState.combo = data.combo;
+        gameState.gameOver = data.game_over;
+
+        if (gameState.gameOver) {
+            await showResults();
+        }
+    } catch (error) {
+        console.error('Error updating game state:', error);
+    }
+}
+
+async function showResults() {
+    gameState.isPlaying = false;
+    gameScreen.classList.remove('active');
+    resultsScreen.classList.add('active');
+
+    try {
+        const response = await fetch(`/api/game/${gameState.sessionId}/results`);
+        const results = await response.json();
+
+        document.getElementById('final-score').textContent = results.score;
+        document.getElementById('final-combo').textContent = results.max_combo;
+        document.getElementById('final-accuracy').textContent = results.accuracy.toFixed(1) + '%';
+        document.getElementById('result-perfect').textContent = results.perfect;
+        document.getElementById('result-good').textContent = results.good;
+        document.getElementById('result-bad').textContent = results.bad;
+        document.getElementById('result-miss').textContent = results.miss;
+    } catch (error) {
+        console.error('Error getting results:', error);
+    }
+}
+
+function updateGameUI() {
+    document.getElementById('score-display').textContent = gameState.score;
+    document.getElementById('combo-display').textContent = gameState.combo;
+    document.getElementById('perfect-count').textContent = gameState.perfectCount;
+    document.getElementById('good-count').textContent = gameState.goodCount;
+    document.getElementById('bad-count').textContent = gameState.badCount;
+    document.getElementById('miss-count').textContent = gameState.missCount;
+
+    // Update judgment display
+    const judgmentDisplay = document.getElementById('judgment-display');
+    if (gameState.judgmentTimer > 0) {
+        judgmentDisplay.textContent = gameState.judgmentText;
+        judgmentDisplay.classList.remove('perfect', 'good', 'bad', 'miss');
+        judgmentDisplay.classList.add(gameState.judgmentText.toLowerCase());
+    } else {
+        judgmentDisplay.classList.remove('perfect', 'good', 'bad', 'miss');
+    }
+}
+
+function gameLoop(now) {
+    if (!gameState.startTime && gameState.isPlaying) {
+        gameState.startTime = now;
+    }
+
+    if (gameState.isPlaying && gameState.startTime) {
+        const elapsed = (now - gameState.startTime) / 1000; // Convert to seconds
+        gameState.currentBeat = elapsed / gameState.beatmap.beat_duration;
+
+        // Update game state every frame
+        updateGameState(1 / 60); // Assume 60 FPS
+
+        // Update judgment timer
+        if (gameState.judgmentTimer > 0) {
+            gameState.judgmentTimer -= 1 / 60;
+        }
+
+        // Update lane press times
+        for (let i = 0; i < LANE_COUNT; i++) {
+            if (gameState.lanePressTime[i] > 0) {
+                gameState.lanePressTime[i] -= 1 / 60;
+            }
+        }
+
+        // Render game
+        renderGame();
+    }
+
+    requestAnimationFrame(gameLoop);
+}
+
+function renderGame() {
+    if (!gameState.beatmap || !gameState.isPlaying) return;
+
+    // Clear canvas
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+
+    // Draw lanes
+    const laneWidth = SCREEN_WIDTH / LANE_COUNT;
+    for (let i = 0; i < LANE_COUNT; i++) {
+        const x = i * laneWidth;
+        
+        // Lane background with brightness based on key press
+        const brightness = gameState.lanePressTime[i] > 0 ? 0.6 : 0.3;
+        const color = hexToRgb(LANE_COLORS[i]);
+        ctx.fillStyle = `rgba(${Math.floor(color.r * brightness)}, ${Math.floor(color.g * brightness)}, ${Math.floor(color.b * brightness)}, 1)`;
+        ctx.fillRect(x, 0, laneWidth, SCREEN_HEIGHT);
+
+        // Hit zone line
+        ctx.strokeStyle = '#ccc';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(x, HIT_ZONE_Y);
+        ctx.lineTo(x + laneWidth, HIT_ZONE_Y);
+        ctx.stroke();
+
+        // Lane label
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 20px Arial';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(LANE_KEYS[i].toUpperCase(), x + laneWidth / 2, 20);
+    }
+
+    // Draw notes
+    if (gameState.beatmap && gameState.beatmap.notes) {
+        for (let i = 0; i < gameState.beatmap.notes.length; i++) {
+            const note = gameState.beatmap.notes[i];
+            const beatsUntilHit = note.beat - gameState.currentBeat;
+            const noteY = HIT_ZONE_Y + (beatsUntilHit * (SCREEN_HEIGHT - HIT_ZONE_Y) / 4);
+
+            // Only draw visible notes
+            if (noteY < SCREEN_HEIGHT && noteY > -100) {
+                const x = (note.lane + 0.5) * laneWidth;
+                
+                ctx.fillStyle = LANE_COLORS[note.lane];
+                ctx.beginPath();
+                ctx.arc(x, noteY, NOTE_SIZE / 2, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Note border
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+        }
+    }
+}
+
+function hexToRgb(hex) {
+    const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+    return result ? {
+        r: parseInt(result[1], 16),
+        g: parseInt(result[2], 16),
+        b: parseInt(result[3], 16)
+    } : { r: 0, g: 0, b: 0 };
+}
