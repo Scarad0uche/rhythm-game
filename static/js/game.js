@@ -14,9 +14,11 @@ const LANE_COLORS = [
     '#d4cbb9',
     '#6f302f',
 ];
-const HIT_ZONE_Y = SCREEN_HEIGHT - 110;
-const NOTE_SIZE = 40;
-const NOTE_SPEED = HIT_ZONE_Y / 4; // pixels per beat
+const LANE_TOP_Y = 105;
+const HIT_ZONE_Y = SCREEN_HEIGHT - 125;
+const LANE_TOP_WIDTH = 390;
+const LANE_BOTTOM_WIDTH = 980;
+const NOTE_LEAD_BEATS = 4;
 const JUDGMENT_DISPLAY_MS = 1000;
 
 // Colors
@@ -316,9 +318,10 @@ function gameLoop(now) {
 function renderGame() {
     if (!gameState.beatmap || !gameState.isPlaying) return;
 
-    // Asphalt-black stage with a faint printed-paper texture
     ctx.fillStyle = '#090909';
     ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+
+    // Keep the stage visible around and through the translucent playfield.
     ctx.globalAlpha = 0.12;
     ctx.fillStyle = '#d8d3c8';
     for (let y = 11; y < SCREEN_HEIGHT; y += 23) {
@@ -326,47 +329,7 @@ function renderGame() {
     }
     ctx.globalAlpha = 1;
 
-    // Draw lanes
-    const laneWidth = SCREEN_WIDTH / LANE_COUNT;
-    ctx.fillStyle = '#151515';
-    ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
-
-    for (let i = 0; i < LANE_COUNT; i++) {
-        const x = i * laneWidth;
-
-        ctx.fillStyle = gameState.lanePressTime[i] > 0
-            ? 'rgba(165,31,32,.30)'
-            : (i % 2 === 0 ? '#111111' : '#0d0d0d');
-        ctx.fillRect(x, 0, laneWidth, SCREEN_HEIGHT);
-
-        ctx.strokeStyle = 'rgba(216,211,200,.12)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, SCREEN_HEIGHT);
-        ctx.stroke();
-
-        const keyY = SCREEN_HEIGHT - 78;
-        ctx.fillStyle = gameState.lanePressTime[i] > 0 ? '#a51f20' : '#090909';
-        ctx.strokeStyle = gameState.lanePressTime[i] > 0 ? '#d8d3c8' : '#77736b';
-        ctx.lineWidth = 1;
-        ctx.fillRect(x + laneWidth / 2 - 34, keyY, 68, 54);
-        ctx.strokeRect(x + laneWidth / 2 - 34, keyY, 68, 54);
-        ctx.fillStyle = '#d8d3c8';
-        ctx.font = 'bold 24px Courier New';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(LANE_KEYS[i].toUpperCase(), x + laneWidth / 2, keyY + 27);
-    }
-
-    ctx.strokeStyle = '#d8d3c8';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(0, HIT_ZONE_Y);
-    ctx.lineTo(SCREEN_WIDTH, HIT_ZONE_Y);
-    ctx.stroke();
-    ctx.fillStyle = '#a51f20';
-    ctx.fillRect(0, HIT_ZONE_Y - 1, SCREEN_WIDTH, 2);
+    drawPerspectiveLane();
 
     // Draw countdown if in progress
     if (gameState.inCountdown) {
@@ -390,31 +353,7 @@ function renderGame() {
             for (let i = 0; i < gameState.beatmap.notes.length; i++) {
                 const note = gameState.beatmap.notes[i];
                 if (gameState.hitNotes.has(note.id)) continue;
-                const beatsUntilHit = note.beat - gameState.currentBeat;
-                const noteY = HIT_ZONE_Y - (beatsUntilHit * NOTE_SPEED);
-
-                // Only draw visible notes
-                if (noteY < SCREEN_HEIGHT && noteY > -100) {
-                    const x = (note.lane + 0.5) * laneWidth;
-                    
-                    ctx.fillStyle = LANE_COLORS[note.lane];
-                    ctx.beginPath();
-                    ctx.arc(x, noteY, NOTE_SIZE / 2, 0, Math.PI * 2);
-                    ctx.fill();
-
-                    ctx.strokeStyle = '#090909';
-                    ctx.lineWidth = 5;
-                    ctx.stroke();
-                    ctx.strokeStyle = '#d8d3c8';
-                    ctx.globalAlpha = 0.72;
-                    ctx.lineWidth = 1;
-                    ctx.stroke();
-                    ctx.globalAlpha = 1;
-                    ctx.fillStyle = '#090909';
-                    ctx.beginPath();
-                    ctx.arc(x, noteY, 5, 0, Math.PI * 2);
-                    ctx.fill();
-                }
+                drawNote(note);
             }
         }
 
@@ -435,10 +374,183 @@ function renderGame() {
             ctx.font = 'bold 28px Impact';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
-            ctx.fillText(judgment.text, (note.lane + 0.5) * laneWidth, HIT_ZONE_Y - 50);
+            ctx.fillText(judgment.text, laneCenterAt(note.lane, HIT_ZONE_Y), HIT_ZONE_Y - 50);
             ctx.globalAlpha = 1;
         }
     }
+}
+
+function laneWidthAt(y) {
+    const depth = Math.max(0, Math.min(1, (y - LANE_TOP_Y) / (HIT_ZONE_Y - LANE_TOP_Y)));
+    return LANE_TOP_WIDTH + (LANE_BOTTOM_WIDTH - LANE_TOP_WIDTH) * depth;
+}
+
+function laneBoundsAt(lane, y) {
+    const width = laneWidthAt(y) / LANE_COUNT;
+    const left = (SCREEN_WIDTH - laneWidthAt(y)) / 2 + lane * width;
+    return { left, right: left + width, width };
+}
+
+function laneCenterAt(lane, y) {
+    const bounds = laneBoundsAt(lane, y);
+    return (bounds.left + bounds.right) / 2;
+}
+
+function projectBeat(beat) {
+    const progress = 1 - (beat - gameState.currentBeat) / NOTE_LEAD_BEATS;
+    const depth = Math.max(0, Math.min(1, progress));
+    return {
+        y: LANE_TOP_Y + (HIT_ZONE_Y - LANE_TOP_Y) * progress,
+        depth,
+    };
+}
+
+function drawPerspectiveLane() {
+    const topLeft = (SCREEN_WIDTH - LANE_TOP_WIDTH) / 2;
+    const topRight = topLeft + LANE_TOP_WIDTH;
+    const bottomLeft = (SCREEN_WIDTH - LANE_BOTTOM_WIDTH) / 2;
+    const bottomRight = bottomLeft + LANE_BOTTOM_WIDTH;
+    const laneShape = [
+        [topLeft, LANE_TOP_Y],
+        [topRight, LANE_TOP_Y],
+        [bottomRight, HIT_ZONE_Y],
+        [bottomLeft, HIT_ZONE_Y],
+    ];
+
+    ctx.beginPath();
+    laneShape.forEach(([x, y], index) => {
+        if (index === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+    });
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(12, 12, 19, 0.72)';
+    ctx.fill();
+
+    for (let lane = 0; lane < LANE_COUNT; lane++) {
+        const top = laneBoundsAt(lane, LANE_TOP_Y);
+        const bottom = laneBoundsAt(lane, HIT_ZONE_Y);
+        if (gameState.lanePressTime[lane] > 0) {
+            ctx.beginPath();
+            ctx.moveTo(top.left, LANE_TOP_Y);
+            ctx.lineTo(top.right, LANE_TOP_Y);
+            ctx.lineTo(bottom.right, HIT_ZONE_Y);
+            ctx.lineTo(bottom.left, HIT_ZONE_Y);
+            ctx.closePath();
+            ctx.fillStyle = 'rgba(165, 31, 32, 0.2)';
+            ctx.fill();
+        }
+
+        if (lane > 0) {
+            ctx.beginPath();
+            ctx.moveTo(top.left, LANE_TOP_Y);
+            ctx.lineTo(bottom.left, HIT_ZONE_Y);
+            ctx.strokeStyle = 'rgba(205, 190, 225, 0.22)';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+        }
+    }
+
+    ctx.save();
+    ctx.shadowColor = '#a95cff';
+    ctx.shadowBlur = 22;
+    ctx.strokeStyle = 'rgba(192, 133, 255, 0.95)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(topLeft, LANE_TOP_Y);
+    ctx.lineTo(bottomLeft, HIT_ZONE_Y);
+    ctx.moveTo(topRight, LANE_TOP_Y);
+    ctx.lineTo(bottomRight, HIT_ZONE_Y);
+    ctx.stroke();
+
+    ctx.shadowBlur = 18;
+    ctx.strokeStyle = '#d9a8ff';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(bottomLeft, HIT_ZONE_Y);
+    ctx.lineTo(bottomRight, HIT_ZONE_Y);
+    ctx.stroke();
+    ctx.restore();
+
+    for (let lane = 0; lane < LANE_COUNT; lane++) {
+        const center = laneCenterAt(lane, HIT_ZONE_Y + 45);
+        const padWidth = laneWidthAt(HIT_ZONE_Y + 45) / LANE_COUNT * 0.48;
+        const padHeight = 42;
+        const padY = HIT_ZONE_Y + 18;
+        ctx.fillStyle = gameState.lanePressTime[lane] > 0
+            ? 'rgba(165, 31, 32, 0.88)'
+            : 'rgba(9, 9, 14, 0.9)';
+        ctx.strokeStyle = 'rgba(192, 133, 255, 0.65)';
+        ctx.lineWidth = 1;
+        ctx.fillRect(center - padWidth / 2, padY, padWidth, padHeight);
+        ctx.strokeRect(center - padWidth / 2, padY, padWidth, padHeight);
+        ctx.fillStyle = '#eee5f5';
+        ctx.font = 'bold 22px Courier New';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(LANE_KEYS[lane].toUpperCase(), center, padY + padHeight / 2);
+    }
+}
+
+function drawNote(note) {
+    const head = projectBeat(note.beat);
+    if (head.y < LANE_TOP_Y - 24 || head.y > HIT_ZONE_Y + 18) return;
+
+    const holdEndBeat = note.hold_end_beat ?? note.end_beat ??
+        (note.hold_duration ? note.beat + note.hold_duration : null);
+    if (holdEndBeat && holdEndBeat > note.beat) {
+        drawHoldTrail(note.lane, note.beat, holdEndBeat);
+    }
+
+    const bounds = laneBoundsAt(note.lane, head.y);
+    const noteWidth = bounds.width * (0.72 + head.depth * 0.12);
+    const noteHeight = 8 + head.depth * 16;
+    const center = (bounds.left + bounds.right) / 2;
+    const skew = 3 + head.depth * 6;
+
+    ctx.beginPath();
+    ctx.moveTo(center - noteWidth / 2 + skew, head.y - noteHeight / 2);
+    ctx.lineTo(center + noteWidth / 2 + skew, head.y - noteHeight / 2);
+    ctx.lineTo(center + noteWidth / 2 - skew, head.y + noteHeight / 2);
+    ctx.lineTo(center - noteWidth / 2 - skew, head.y + noteHeight / 2);
+    ctx.closePath();
+    ctx.fillStyle = LANE_COLORS[note.lane];
+    ctx.shadowColor = LANE_COLORS[note.lane];
+    ctx.shadowBlur = 8 + head.depth * 10;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255, 245, 255, 0.9)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+}
+
+function drawHoldTrail(lane, startBeat, endBeat) {
+    const start = projectBeat(startBeat);
+    const end = projectBeat(endBeat);
+    const nearY = Math.max(LANE_TOP_Y, Math.min(HIT_ZONE_Y, start.y));
+    const farY = Math.max(LANE_TOP_Y, Math.min(HIT_ZONE_Y, end.y));
+    if (nearY <= farY || start.y < LANE_TOP_Y && end.y < LANE_TOP_Y ||
+        start.y > HIT_ZONE_Y && end.y > HIT_ZONE_Y) return;
+
+    const nearBounds = laneBoundsAt(lane, nearY);
+    const farBounds = laneBoundsAt(lane, farY);
+    const nearWidth = nearBounds.width * 0.42;
+    const farWidth = farBounds.width * 0.42;
+    const nearCenter = (nearBounds.left + nearBounds.right) / 2;
+    const farCenter = (farBounds.left + farBounds.right) / 2;
+    ctx.beginPath();
+    ctx.moveTo(farCenter - farWidth / 2, farY);
+    ctx.lineTo(farCenter + farWidth / 2, farY);
+    ctx.lineTo(nearCenter + nearWidth / 2, nearY);
+    ctx.lineTo(nearCenter - nearWidth / 2, nearY);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(190, 137, 255, 0.48)';
+    ctx.shadowColor = '#b974ff';
+    ctx.shadowBlur = 12;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(235, 208, 255, 0.88)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
 }
 
 function hexToRgb(hex) {
