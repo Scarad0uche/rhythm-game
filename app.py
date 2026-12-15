@@ -131,7 +131,7 @@ def handle_hit(session_id):
     return jsonify({
         'score': game_state.score,
         'combo': game_state.combo,
-        'judgment': game_state.judgment_text,
+        'judgment': game_state.judgment_text if hit_note_id is not None else None,
         'hit_note_id': hit_note_id,
         'in_countdown': False,
     })
@@ -155,13 +155,22 @@ def update_game(session_id):
     dt = data.get('dt', 0.016)  # Delta time in seconds
     
     # Only update game state after countdown finishes
+    unplayed_before_update = {
+        note_id for note_id, note in enumerate(game_state.beatmap.notes)
+        if not note.is_hit
+    }
     if not in_countdown:
         game_state.update(dt)
+    missed_note_ids = [
+        note_id for note_id in unplayed_before_update
+        if game_state.beatmap.notes[note_id].judgment == JudgmentType.MISS
+    ]
     
     return jsonify({
         'combo': game_state.combo,
         'score': game_state.score,
         'game_over': game_state.game_over,
+        'missed_note_ids': missed_note_ids,
         'in_countdown': in_countdown,
         'countdown_remaining': max(0, GAME_START_COUNTDOWN - elapsed),
     })

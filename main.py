@@ -148,8 +148,12 @@ class GameState:
         # Check for missed notes (notes that have passed the hit zone)
         while self.note_index < len(self.beatmap.notes):
             note = self.beatmap.notes[self.note_index]
+            if note.is_hit:
+                self.note_index += 1
+                continue
+
             # If note is more than 0.3 beats past the current beat, it's missed
-            if note.beat + 0.3 < self.current_beat and not note.is_hit:
+            if note.beat + 0.3 < self.current_beat:
                 self.miss_count += 1
                 self.combo = 0
                 note.is_hit = True

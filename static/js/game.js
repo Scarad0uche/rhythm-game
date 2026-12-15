@@ -17,6 +17,7 @@ const LANE_COLORS = [
 const HIT_ZONE_Y = SCREEN_HEIGHT - 110;
 const NOTE_SIZE = 40;
 const NOTE_SPEED = HIT_ZONE_Y / 4; // pixels per beat
+const JUDGMENT_DISPLAY_MS = 1000;
 
 // Colors
 const COLOR_PERFECT = '#00ff64';
@@ -41,8 +42,10 @@ let gameState = {
     missCount: 0,
     gameOver: false,
     hitNotes: new Set(),
+    noteJudgments: new Map(),
     judgmentText: '',
     judgmentTimer: 0,
+    resultsRequested: false,
     lanePressTime: [0, 0, 0, 0],
     inCountdown: false,
     countdownRemaining: 5,
@@ -106,6 +109,7 @@ async function startGame() {
         gameState.countdownRemaining = data.countdown_duration;
         gameState.countdownDuration = data.countdown_duration;
         gameState.hitNotes.clear();
+        gameState.noteJudgments.clear();
         gameState.lanePressTime = [0, 0, 0, 0];
         gameState.judgmentText = '';
         gameState.judgmentTimer = 0;
@@ -119,6 +123,7 @@ async function startGame() {
         gameState.badCount = 0;
         gameState.missCount = 0;
         gameState.gameOver = false;
+        gameState.resultsRequested = false;
 
         // Switch to game screen
         menuScreen.classList.remove('active');
@@ -167,24 +172,21 @@ async function handleNoteHit(lane) {
         const data = await response.json();
         gameState.score = data.score;
         gameState.combo = data.combo;
-        gameState.judgmentText = data.judgment;
-        gameState.judgmentTimer = 0.3;
         if (targetNote && targetNote.id !== data.hit_note_id) {
             gameState.hitNotes.delete(targetNote.id);
         }
         if (data.hit_note_id !== null) {
             gameState.hitNotes.add(data.hit_note_id);
+            recordNoteJudgment(data.hit_note_id, data.judgment);
         }
 
         // Update counts (we need to track this client-side)
-        if (data.judgment === 'PERFECT') {
+        if (data.hit_note_id !== null && data.judgment === 'PERFECT') {
             gameState.perfectCount++;
-        } else if (data.judgment === 'GOOD') {
+        } else if (data.hit_note_id !== null && data.judgment === 'GOOD') {
             gameState.goodCount++;
-        } else if (data.judgment === 'BAD') {
+        } else if (data.hit_note_id !== null && data.judgment === 'BAD') {
             gameState.badCount++;
-        } else if (data.judgment === 'MISS') {
-            gameState.missCount++;
         }
 
         gameState.maxCombo = Math.max(gameState.maxCombo, gameState.combo);
@@ -210,10 +212,13 @@ async function updateGameState(dt) {
         gameState.score = data.score;
         gameState.combo = data.combo;
         gameState.gameOver = data.game_over;
-
-        if (gameState.gameOver) {
-            await showResults();
+        for (const noteId of data.missed_note_ids) {
+            gameState.hitNotes.add(noteId);
+            gameState.missCount++;
+            recordNoteJudgment(noteId, 'MISS');
         }
+
+        updateGameUI();
     } catch (error) {
         console.error('Error updating game state:', error);
     } finally {
@@ -242,6 +247,14 @@ async function showResults() {
     }
 }
 
+function recordNoteJudgment(noteId, judgment) {
+    if (!judgment) return;
+    gameState.noteJudgments.set(noteId, {
+        text: judgment,
+        expiresAt: performance.now() + JUDGMENT_DISPLAY_MS,
+    });
+}
+
 function updateGameUI() {
     document.getElementById('score-display').textContent = gameState.score;
     document.getElementById('combo-display').textContent = gameState.combo;
@@ -250,15 +263,6 @@ function updateGameUI() {
     document.getElementById('bad-count').textContent = gameState.badCount;
     document.getElementById('miss-count').textContent = gameState.missCount;
 
-    // Update judgment display
-    const judgmentDisplay = document.getElementById('judgment-display');
-    if (gameState.judgmentTimer > 0) {
-        judgmentDisplay.textContent = gameState.judgmentText;
-        judgmentDisplay.classList.remove('perfect', 'good', 'bad', 'miss');
-        judgmentDisplay.classList.add(gameState.judgmentText.toLowerCase());
-    } else {
-        judgmentDisplay.classList.remove('perfect', 'good', 'bad', 'miss');
-    }
 }
 
 function gameLoop(now) {
@@ -283,6 +287,11 @@ function gameLoop(now) {
         if (gameState.judgmentTimer > 0) {
             gameState.judgmentTimer -= 1 / 60;
         }
+        for (const [noteId, judgment] of gameState.noteJudgments) {
+            if (judgment.expiresAt <= now) {
+                gameState.noteJudgments.delete(noteId);
+            }
+        }
 
         // Update lane press times
         for (let i = 0; i < LANE_COUNT; i++) {
@@ -293,6 +302,12 @@ function gameLoop(now) {
 
         // Render game
         renderGame();
+
+        if (gameState.gameOver && gameState.noteJudgments.size === 0 &&
+            !gameState.resultsRequested) {
+            gameState.resultsRequested = true;
+            showResults();
+        }
     }
 
     requestAnimationFrame(gameLoop);
@@ -381,6 +396,27 @@ function renderGame() {
                     ctx.stroke();
                 }
             }
+        }
+
+        const now = performance.now();
+        for (const [noteId, judgment] of gameState.noteJudgments) {
+            const note = gameState.beatmap.notes[noteId];
+            if (!note) continue;
+
+            const remaining = Math.max(0, judgment.expiresAt - now);
+            const opacity = Math.min(1, remaining / 200);
+            ctx.globalAlpha = opacity;
+            ctx.fillStyle = {
+                PERFECT: COLOR_PERFECT,
+                GOOD: COLOR_GOOD,
+                BAD: COLOR_BAD,
+                MISS: COLOR_MISS,
+            }[judgment.text];
+            ctx.font = 'bold 24px Arial';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(judgment.text, (note.lane + 0.5) * laneWidth, HIT_ZONE_Y - 50);
+            ctx.globalAlpha = 1;
         }
     }
 }
