@@ -18,6 +18,9 @@ session_counter = 0
 
 # Countdown duration before notes start (in seconds)
 GAME_START_COUNTDOWN = 5.0
+# Time it takes a note to travel from the top of the lanes to the hit zone.
+# At 120 BPM this is four beats.
+INITIAL_NOTE_LEAD_BEATS = 4
 
 
 @app.route('/')
@@ -52,6 +55,8 @@ def create_game():
     
     game_state = GameState(difficulty_map.get(difficulty, Difficulty.NORMAL))
     game_state.start_time += GAME_START_COUNTDOWN
+    for note in game_state.beatmap.notes:
+        note.beat += INITIAL_NOTE_LEAD_BEATS
     game_sessions[session_id] = {
         'state': game_state,
         'creation_time': time.time()
