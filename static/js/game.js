@@ -9,10 +9,10 @@ const SCREEN_HEIGHT = 800;
 const LANE_COUNT = 4;
 const LANE_KEYS = ['d', 'f', 'j', 'k'];
 const LANE_COLORS = [
-    '#ff6464',  // Red
-    '#6496ff',  // Blue
-    '#64ff96',  // Green
-    '#ffc864',  // Orange
+    '#b52a2a',
+    '#8f302f',
+    '#d4cbb9',
+    '#6f302f',
 ];
 const HIT_ZONE_Y = SCREEN_HEIGHT - 110;
 const NOTE_SIZE = 40;
@@ -316,62 +316,74 @@ function gameLoop(now) {
 function renderGame() {
     if (!gameState.beatmap || !gameState.isPlaying) return;
 
-    // Clear canvas
-    ctx.fillStyle = '#000';
+    // Asphalt-black stage with a faint printed-paper texture
+    ctx.fillStyle = '#090909';
     ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+    ctx.globalAlpha = 0.12;
+    ctx.fillStyle = '#d8d3c8';
+    for (let y = 11; y < SCREEN_HEIGHT; y += 23) {
+        ctx.fillRect((y * 7) % SCREEN_WIDTH, y, 44, 1);
+    }
+    ctx.globalAlpha = 1;
 
     // Draw lanes
     const laneWidth = SCREEN_WIDTH / LANE_COUNT;
+    ctx.fillStyle = '#151515';
+    ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+
     for (let i = 0; i < LANE_COUNT; i++) {
         const x = i * laneWidth;
-        
-        // Lane background with brightness based on key press
-        const brightness = gameState.lanePressTime[i] > 0 ? 0.6 : 0.3;
-        const color = hexToRgb(LANE_COLORS[i]);
-        ctx.fillStyle = `rgba(${Math.floor(color.r * brightness)}, ${Math.floor(color.g * brightness)}, ${Math.floor(color.b * brightness)}, 1)`;
+
+        ctx.fillStyle = gameState.lanePressTime[i] > 0
+            ? 'rgba(165,31,32,.30)'
+            : (i % 2 === 0 ? '#111111' : '#0d0d0d');
         ctx.fillRect(x, 0, laneWidth, SCREEN_HEIGHT);
 
-        // Hit zone line
-        ctx.strokeStyle = '#ccc';
+        ctx.strokeStyle = 'rgba(216,211,200,.12)';
         ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(x, HIT_ZONE_Y);
-        ctx.lineTo(x + laneWidth, HIT_ZONE_Y);
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, SCREEN_HEIGHT);
         ctx.stroke();
 
-        // Key control at the bottom of each lane
         const keyY = SCREEN_HEIGHT - 78;
-        ctx.fillStyle = gameState.lanePressTime[i] > 0 ? LANE_COLORS[i] : 'rgba(0, 0, 0, 0.7)';
-        ctx.strokeStyle = LANE_COLORS[i];
-        ctx.lineWidth = 2;
+        ctx.fillStyle = gameState.lanePressTime[i] > 0 ? '#a51f20' : '#090909';
+        ctx.strokeStyle = gameState.lanePressTime[i] > 0 ? '#d8d3c8' : '#77736b';
+        ctx.lineWidth = 1;
         ctx.fillRect(x + laneWidth / 2 - 34, keyY, 68, 54);
         ctx.strokeRect(x + laneWidth / 2 - 34, keyY, 68, 54);
-        ctx.fillStyle = '#fff';
-        ctx.font = 'bold 28px Arial';
+        ctx.fillStyle = '#d8d3c8';
+        ctx.font = 'bold 24px Courier New';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(LANE_KEYS[i].toUpperCase(), x + laneWidth / 2, keyY + 27);
     }
 
+    ctx.strokeStyle = '#d8d3c8';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(0, HIT_ZONE_Y);
+    ctx.lineTo(SCREEN_WIDTH, HIT_ZONE_Y);
+    ctx.stroke();
+    ctx.fillStyle = '#a51f20';
+    ctx.fillRect(0, HIT_ZONE_Y - 1, SCREEN_WIDTH, 2);
+
     // Draw countdown if in progress
     if (gameState.inCountdown) {
         const countdownNum = Math.ceil(gameState.countdownRemaining);
         
-        // Draw semi-transparent overlay
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+        ctx.fillStyle = 'rgba(9, 9, 9, 0.68)';
         ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
         
-        // Draw countdown text
-        ctx.fillStyle = '#00ff64';
-        ctx.font = 'bold 120px Arial';
+        ctx.fillStyle = '#d8d3c8';
+        ctx.font = 'bold 120px Impact';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(countdownNum, SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2);
         
-        // Draw "Get Ready!" text
-        ctx.fillStyle = '#64c8ff';
-        ctx.font = 'bold 40px Arial';
-        ctx.fillText('Get Ready!', SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2 + 100);
+        ctx.fillStyle = '#a51f20';
+        ctx.font = 'bold 18px Courier New';
+        ctx.fillText('STEP UP TO THE LINE', SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2 + 92);
     } else {
         // Draw notes only after countdown finishes
         if (gameState.beatmap && gameState.beatmap.notes) {
@@ -390,10 +402,18 @@ function renderGame() {
                     ctx.arc(x, noteY, NOTE_SIZE / 2, 0, Math.PI * 2);
                     ctx.fill();
 
-                    // Note border
-                    ctx.strokeStyle = '#fff';
-                    ctx.lineWidth = 2;
+                    ctx.strokeStyle = '#090909';
+                    ctx.lineWidth = 5;
                     ctx.stroke();
+                    ctx.strokeStyle = '#d8d3c8';
+                    ctx.globalAlpha = 0.72;
+                    ctx.lineWidth = 1;
+                    ctx.stroke();
+                    ctx.globalAlpha = 1;
+                    ctx.fillStyle = '#090909';
+                    ctx.beginPath();
+                    ctx.arc(x, noteY, 5, 0, Math.PI * 2);
+                    ctx.fill();
                 }
             }
         }
@@ -412,7 +432,7 @@ function renderGame() {
                 BAD: COLOR_BAD,
                 MISS: COLOR_MISS,
             }[judgment.text];
-            ctx.font = 'bold 24px Arial';
+            ctx.font = 'bold 28px Impact';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(judgment.text, (note.lane + 0.5) * laneWidth, HIT_ZONE_Y - 50);
