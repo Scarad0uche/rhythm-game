@@ -42,6 +42,8 @@ let gameState = {
     goodCount: 0,
     badCount: 0,
     missCount: 0,
+    playerMood: 'chill',
+    playerMoodUntil: 0,
     gameOver: false,
     hitNotes: new Set(),
     noteJudgments: new Map(),
@@ -124,6 +126,8 @@ async function startGame() {
         gameState.goodCount = 0;
         gameState.badCount = 0;
         gameState.missCount = 0;
+        gameState.playerMood = 'chill';
+        gameState.playerMoodUntil = 0;
         gameState.gameOver = false;
         gameState.resultsRequested = false;
 
@@ -255,6 +259,13 @@ function recordNoteJudgment(noteId, judgment) {
         text: judgment,
         expiresAt: performance.now() + JUDGMENT_DISPLAY_MS,
     });
+    gameState.playerMood = {
+        PERFECT: 'chill',
+        GOOD: 'irked',
+        BAD: 'worried',
+        MISS: 'frustrated',
+    }[judgment] || 'chill';
+    gameState.playerMoodUntil = performance.now() + 1400;
 }
 
 function updateGameUI() {
@@ -329,6 +340,7 @@ function renderGame() {
     }
     ctx.globalAlpha = 1;
 
+    drawBandBackground();
     drawPerspectiveLane();
 
     // Draw countdown if in progress
@@ -423,7 +435,7 @@ function drawPerspectiveLane() {
         else ctx.lineTo(x, y);
     });
     ctx.closePath();
-    ctx.fillStyle = 'rgba(12, 12, 19, 0.72)';
+    ctx.fillStyle = 'rgba(12, 12, 19, 0.64)';
     ctx.fill();
 
     for (let lane = 0; lane < LANE_COUNT; lane++) {
@@ -489,6 +501,388 @@ function drawPerspectiveLane() {
         ctx.textBaseline = 'middle';
         ctx.fillText(LANE_KEYS[lane].toUpperCase(), center, padY + padHeight / 2);
     }
+}
+
+function drawBandBackground() {
+    const now = performance.now();
+    const mood = now < gameState.playerMoodUntil ? gameState.playerMood : 'chill';
+
+    ctx.save();
+    const leftLight = ctx.createRadialGradient(315, 300, 10, 315, 300, 360);
+    leftLight.addColorStop(0, 'rgba(133, 34, 55, 0.48)');
+    leftLight.addColorStop(1, 'rgba(133, 34, 55, 0)');
+    ctx.fillStyle = leftLight;
+    ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+
+    const rightLight = ctx.createRadialGradient(900, 290, 5, 900, 290, 340);
+    rightLight.addColorStop(0, 'rgba(106, 69, 145, 0.4)');
+    rightLight.addColorStop(1, 'rgba(106, 69, 145, 0)');
+    ctx.fillStyle = rightLight;
+    ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+
+    ctx.fillStyle = 'rgba(5, 5, 8, 0.66)';
+    ctx.fillRect(0, 550, SCREEN_WIDTH, 250);
+    ctx.strokeStyle = 'rgba(193, 145, 220, 0.3)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 550);
+    ctx.lineTo(SCREEN_WIDTH, 550);
+    ctx.stroke();
+
+    drawBackingMusician(310, 482, 0.9);
+    drawDrummer(900, 452, 0.92);
+    drawPlayerGuitarist(610, 475, 1.08, mood);
+    ctx.restore();
+}
+
+function drawBackingMusician(x, y, scale) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.fillStyle = '#171519';
+    ctx.beginPath();
+    ctx.moveTo(-26, 5);
+    ctx.lineTo(-34, 67);
+    ctx.lineTo(-16, 68);
+    ctx.lineTo(-4, 28);
+    ctx.lineTo(7, 68);
+    ctx.lineTo(25, 68);
+    ctx.lineTo(18, 5);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#252128';
+    ctx.beginPath();
+    ctx.moveTo(-26, -5);
+    ctx.lineTo(-37, 12);
+    ctx.lineTo(-23, 24);
+    ctx.lineTo(-16, 9);
+    ctx.lineTo(-12, 39);
+    ctx.lineTo(17, 39);
+    ctx.lineTo(21, 8);
+    ctx.lineTo(35, 18);
+    ctx.lineTo(43, 4);
+    ctx.lineTo(22, -13);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#c49c91';
+    ctx.beginPath();
+    ctx.ellipse(2, -31, 18, 23, -0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#111014';
+    ctx.beginPath();
+    ctx.moveTo(-17, -34);
+    ctx.lineTo(-24, -61);
+    ctx.lineTo(-6, -52);
+    ctx.lineTo(3, -64);
+    ctx.lineTo(9, -49);
+    ctx.lineTo(25, -57);
+    ctx.lineTo(18, -30);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#09090c';
+    ctx.fillRect(-6, -34, 4, 2);
+    ctx.fillRect(8, -34, 4, 2);
+    ctx.strokeStyle = '#6f303f';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(-23, -5);
+    ctx.lineTo(20, 42);
+    ctx.stroke();
+    ctx.fillStyle = '#672538';
+    ctx.beginPath();
+    ctx.ellipse(22, 38, 22, 28, -0.7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#d1b2a1';
+    ctx.fillRect(-31, 8, 8, 24);
+    ctx.fillRect(37, 4, 7, 28);
+    ctx.restore();
+}
+
+function drawDrummer(x, y, scale) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.strokeStyle = '#8c7c88';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-55, 0);
+    ctx.lineTo(-55, 42);
+    ctx.moveTo(-55, 5);
+    ctx.lineTo(-83, 5);
+    ctx.moveTo(56, -7);
+    ctx.lineTo(56, 42);
+    ctx.moveTo(56, -2);
+    ctx.lineTo(84, -2);
+    ctx.stroke();
+    ctx.fillStyle = '#aaa0a8';
+    ctx.beginPath();
+    ctx.ellipse(-70, 0, 22, 4, 0, 0, Math.PI * 2);
+    ctx.ellipse(70, -7, 22, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#26232b';
+    ctx.beginPath();
+    ctx.ellipse(0, 31, 52, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ac8ca4';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#6b2638';
+    ctx.beginPath();
+    ctx.ellipse(0, 29, 42, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#201d23';
+    ctx.beginPath();
+    ctx.moveTo(-26, -4);
+    ctx.lineTo(-22, -43);
+    ctx.lineTo(22, -43);
+    ctx.lineTo(27, -4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#c8a9a0';
+    ctx.beginPath();
+    ctx.arc(0, -57, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#111014';
+    ctx.beginPath();
+    ctx.arc(0, -63, 18, Math.PI, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#c8a9a0';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-20, -12);
+    ctx.lineTo(-42, -31);
+    ctx.moveTo(20, -12);
+    ctx.lineTo(42, -31);
+    ctx.stroke();
+    ctx.strokeStyle = '#d8d0d8';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-42, -31);
+    ctx.lineTo(-65, -12);
+    ctx.moveTo(42, -31);
+    ctx.lineTo(66, -22);
+    ctx.stroke();
+    ctx.restore();
+}
+
+function drawPlayerGuitarist(x, y, scale, mood) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+
+    // Legs and ripped band jeans.
+    ctx.fillStyle = '#111116';
+    ctx.beginPath();
+    ctx.moveTo(-24, 25);
+    ctx.lineTo(-4, 25);
+    ctx.lineTo(-14, 100);
+    ctx.lineTo(-33, 100);
+    ctx.closePath();
+    ctx.moveTo(3, 25);
+    ctx.lineTo(25, 25);
+    ctx.lineTo(37, 100);
+    ctx.lineTo(17, 100);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#766879';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-27, 62);
+    ctx.lineTo(-18, 57);
+    ctx.moveTo(22, 77);
+    ctx.lineTo(31, 72);
+    ctx.stroke();
+    ctx.fillStyle = '#09090d';
+    ctx.fillRect(-39, 98, 29, 8);
+    ctx.fillRect(12, 98, 31, 8);
+
+    // Studded jacket torso.
+    ctx.fillStyle = '#201c24';
+    ctx.beginPath();
+    ctx.moveTo(-25, -13);
+    ctx.lineTo(-39, 8);
+    ctx.lineTo(-29, 34);
+    ctx.lineTo(29, 34);
+    ctx.lineTo(39, 8);
+    ctx.lineTo(24, -13);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#8d788f';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-12, -9);
+    ctx.lineTo(-2, 15);
+    ctx.lineTo(8, -9);
+    ctx.moveTo(-2, 15);
+    ctx.lineTo(-2, 33);
+    ctx.stroke();
+    ctx.fillStyle = '#c3b4c5';
+    for (const [sx, sy] of [[-25, 2], [-28, 12], [-23, 22], [24, 2], [28, 13], [22, 24]]) {
+        ctx.fillRect(sx, sy, 2, 2);
+    }
+
+    // Guitar strap, neck, body, pickups, strings and frets.
+    ctx.strokeStyle = '#8e3147';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(-19, -8);
+    ctx.lineTo(31, 42);
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(17, 18);
+    ctx.rotate(-0.56);
+    ctx.fillStyle = '#76243c';
+    ctx.beginPath();
+    ctx.moveTo(-18, -12);
+    ctx.quadraticCurveTo(-31, 1, -19, 18);
+    ctx.quadraticCurveTo(-9, 29, 0, 17);
+    ctx.quadraticCurveTo(10, 30, 21, 17);
+    ctx.quadraticCurveTo(31, 1, 17, -12);
+    ctx.lineTo(8, -16);
+    ctx.lineTo(-9, -16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#d5b9d1';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = '#17151c';
+    ctx.fillRect(-7, -4, 15, 17);
+    ctx.fillStyle = '#c5bac8';
+    ctx.fillRect(-8, -7, 17, 3);
+    ctx.fillRect(-8, 14, 17, 3);
+    ctx.strokeStyle = '#e5dbe6';
+    ctx.lineWidth = 1;
+    for (let string = -3; string <= 3; string += 2) {
+        ctx.beginPath();
+        ctx.moveTo(string, -22);
+        ctx.lineTo(string, 22);
+        ctx.stroke();
+    }
+    ctx.restore();
+
+    ctx.save();
+    ctx.translate(22, 7);
+    ctx.rotate(-0.72);
+    ctx.fillStyle = '#b7a9ba';
+    ctx.fillRect(-5, -63, 10, 70);
+    ctx.fillStyle = '#3a303e';
+    ctx.fillRect(-4, -59, 8, 61);
+    ctx.strokeStyle = '#d6c5d6';
+    ctx.lineWidth = 1;
+    for (let fret = -53; fret < 0; fret += 8) {
+        ctx.beginPath();
+        ctx.moveTo(-4, fret);
+        ctx.lineTo(4, fret);
+        ctx.stroke();
+    }
+    ctx.fillStyle = '#c7bac8';
+    ctx.fillRect(-7, -70, 14, 8);
+    ctx.restore();
+
+    // Arms pose the player actively picking and fretting.
+    ctx.strokeStyle = '#c59f99';
+    ctx.lineWidth = 9;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-30, -3);
+    ctx.lineTo(-10, 16);
+    ctx.lineTo(7, 18);
+    ctx.moveTo(29, -4);
+    ctx.lineTo(42, 8);
+    ctx.lineTo(31, 17);
+    ctx.stroke();
+
+    // Face and expression.
+    ctx.fillStyle = '#d4b1a7';
+    ctx.beginPath();
+    ctx.ellipse(0, -48, 23, 29, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#09090d';
+    ctx.beginPath();
+    ctx.moveTo(-23, -54);
+    ctx.lineTo(-31, -84);
+    ctx.lineTo(-15, -73);
+    ctx.lineTo(-9, -94);
+    ctx.lineTo(2, -77);
+    ctx.lineTo(19, -88);
+    ctx.lineTo(15, -65);
+    ctx.lineTo(24, -57);
+    ctx.lineTo(13, -56);
+    ctx.lineTo(3, -68);
+    ctx.lineTo(-8, -58);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = '#28202a';
+    ctx.fillStyle = '#17131a';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    if (mood === 'irked') {
+        ctx.moveTo(-14, -58);
+        ctx.lineTo(-5, -55);
+        ctx.moveTo(5, -55);
+        ctx.lineTo(14, -58);
+    } else if (mood === 'worried') {
+        ctx.moveTo(-14, -59);
+        ctx.quadraticCurveTo(-9, -64, -4, -59);
+        ctx.moveTo(4, -59);
+        ctx.quadraticCurveTo(9, -64, 14, -59);
+    } else if (mood === 'frustrated') {
+        ctx.moveTo(-14, -55);
+        ctx.lineTo(-5, -61);
+        ctx.moveTo(5, -61);
+        ctx.lineTo(14, -55);
+    }
+    ctx.stroke();
+    if (mood === 'worried' || mood === 'frustrated') {
+        ctx.fillStyle = '#f0d8d4';
+        ctx.beginPath();
+        ctx.ellipse(-9, -47, 3, 4, 0, 0, Math.PI * 2);
+        ctx.ellipse(9, -47, 3, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#251923';
+        ctx.beginPath();
+        ctx.arc(-9, -47, 1.6, 0, Math.PI * 2);
+        ctx.arc(9, -47, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+    } else {
+        ctx.beginPath();
+        ctx.moveTo(-13, -49);
+        ctx.lineTo(-5, -49);
+        ctx.moveTo(5, -49);
+        ctx.lineTo(13, -49);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(-9, -48, 1.5, 0, Math.PI * 2);
+        ctx.arc(9, -48, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    ctx.strokeStyle = '#754d54';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    if (mood === 'chill') {
+        ctx.moveTo(-6, -34);
+        ctx.quadraticCurveTo(0, -31, 6, -34);
+    } else if (mood === 'irked') {
+        ctx.moveTo(-6, -33);
+        ctx.quadraticCurveTo(0, -36, 6, -33);
+    } else if (mood === 'worried') {
+        ctx.moveTo(-6, -32);
+        ctx.quadraticCurveTo(0, -38, 6, -32);
+    } else {
+        ctx.ellipse(0, -33, 5, 4, 0, 0, Math.PI * 2);
+    }
+    ctx.stroke();
+    ctx.fillStyle = '#d6c4d2';
+    ctx.beginPath();
+    ctx.arc(-22, -45, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
 }
 
 function drawNote(note) {
