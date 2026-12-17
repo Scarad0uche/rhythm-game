@@ -65,8 +65,6 @@ const drummerImage = new Image();
 drummerImage.src = '/static/images/drummer-cutout.png';
 const bassistImage = new Image();
 bassistImage.src = '/static/images/bassist-cutout.png';
-const razorThoughtImage = new Image();
-razorThoughtImage.src = '/static/images/razor-thought.png';
 const menuScreen = document.getElementById('menu-screen');
 const gameScreen = document.getElementById('game-screen');
 const resultsScreen = document.getElementById('results-screen');
@@ -581,8 +579,52 @@ function drawBandBackground() {
     ctx.lineTo(SCREEN_WIDTH, 550);
     ctx.stroke();
 
+    drawBassRig(175, 468);
     drawBassPlayer(310, 510);
+    drawPlayerGuitarist(600, 510, 1.05, gameState.playerMood);
     drawDrummer(900, 452, 0.92);
+    ctx.restore();
+}
+
+function drawBassRig(x, y) {
+    ctx.save();
+
+    ctx.fillStyle = '#101015';
+    ctx.strokeStyle = '#77717d';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(x - 54, y - 12);
+    ctx.lineTo(x + 54, y - 12);
+    ctx.lineTo(x + 46, y + 82);
+    ctx.lineTo(x - 46, y + 82);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#29232d';
+    ctx.fillRect(x - 43, y - 1, 86, 71);
+    ctx.strokeRect(x - 43, y - 1, 86, 71);
+
+    ctx.fillStyle = '#08080b';
+    ctx.beginPath();
+    ctx.arc(x - 22, y + 22, 15, 0, Math.PI * 2);
+    ctx.arc(x + 22, y + 22, 15, 0, Math.PI * 2);
+    ctx.arc(x - 22, y + 55, 15, 0, Math.PI * 2);
+    ctx.arc(x + 22, y + 55, 15, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#9d829f';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(x - 22, y + 22, 9, 0, Math.PI * 2);
+    ctx.arc(x + 22, y + 22, 9, 0, Math.PI * 2);
+    ctx.arc(x - 22, y + 55, 9, 0, Math.PI * 2);
+    ctx.arc(x + 22, y + 55, 9, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = '#70253a';
+    ctx.fillRect(x - 35, y + 10, 70, 5);
+
     ctx.restore();
 }
 
@@ -736,10 +778,7 @@ function drawBassPlayer(x, y) {
     const leftHand = { x: -25, y: -65 };
     const rightHand = { x: 26, y: -62 + pluck * 2 };
 
-    if (razorThoughtImage.complete && razorThoughtImage.naturalWidth) {
-        ctx.drawImage(razorThoughtImage, x + 24, y - 218, 96, 76);
-    }
-    ctx.drawImage(bassistImage, x - 65, y - 216, 130, 216);
+    ctx.drawImage(bassistImage, x - 73, y - 230, 146, 230);
 
     ctx.save();
     ctx.translate(x, y);
@@ -925,32 +964,36 @@ function drawPlayerGuitarist(x, y, scale, mood) {
         ctx.fillRect(sx, sy, 2, 2);
     }
 
-    // Guitar strap, neck, body, pickups, strings and frets.
+    // Guitar strap and body across the chest.
     ctx.strokeStyle = '#8e3147';
     ctx.lineWidth = 7;
     ctx.beginPath();
     ctx.moveTo(-19, -8);
-    ctx.lineTo(31, 42);
+    ctx.lineTo(38, 24);
+    ctx.moveTo(18, -10);
+    ctx.lineTo(-28, 28);
     ctx.stroke();
+
     ctx.save();
-    ctx.translate(17, 18);
-    ctx.rotate(-0.56);
+    ctx.translate(22, 10);
+    ctx.rotate(-0.18);
     ctx.fillStyle = '#76243c';
     ctx.beginPath();
-    ctx.moveTo(-18, -12);
-    ctx.quadraticCurveTo(-31, 1, -19, 18);
-    ctx.quadraticCurveTo(-9, 29, 0, 17);
-    ctx.quadraticCurveTo(10, 30, 21, 17);
-    ctx.quadraticCurveTo(31, 1, 17, -12);
-    ctx.lineTo(8, -16);
-    ctx.lineTo(-9, -16);
+    ctx.moveTo(-28, -13);
+    ctx.quadraticCurveTo(-42, -2, -29, 14);
+    ctx.quadraticCurveTo(-19, 24, -8, 16);
+    ctx.quadraticCurveTo(2, 28, 16, 16);
+    ctx.quadraticCurveTo(30, 20, 33, 4);
+    ctx.quadraticCurveTo(35, -12, 19, -16);
+    ctx.lineTo(2, -18);
+    ctx.lineTo(-15, -17);
     ctx.closePath();
     ctx.fill();
     ctx.strokeStyle = '#d5b9d1';
     ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.fillStyle = '#17151c';
-    ctx.fillRect(-7, -4, 15, 17);
+    ctx.fillRect(-7, -5, 15, 17);
     ctx.fillStyle = '#c5bac8';
     ctx.fillRect(-8, -7, 17, 3);
     ctx.fillRect(-8, 14, 17, 3);
@@ -958,42 +1001,42 @@ function drawPlayerGuitarist(x, y, scale, mood) {
     ctx.lineWidth = 1;
     for (let string = -3; string <= 3; string += 2) {
         ctx.beginPath();
-        ctx.moveTo(string, -22);
-        ctx.lineTo(string, 22);
+        ctx.moveTo(-48, string);
+        ctx.lineTo(42, string);
         ctx.stroke();
     }
     ctx.restore();
 
     ctx.save();
-    ctx.translate(22, 7);
-    ctx.rotate(-0.72);
+    ctx.translate(15, 1);
+    ctx.rotate(-0.18);
     ctx.fillStyle = '#b7a9ba';
-    ctx.fillRect(-5, -63, 10, 70);
+    ctx.fillRect(-76, -5, 82, 10);
     ctx.fillStyle = '#3a303e';
-    ctx.fillRect(-4, -59, 8, 61);
+    ctx.fillRect(-72, -4, 76, 8);
     ctx.strokeStyle = '#d6c5d6';
     ctx.lineWidth = 1;
-    for (let fret = -53; fret < 0; fret += 8) {
+    for (let fret = -68; fret < 0; fret += 9) {
         ctx.beginPath();
-        ctx.moveTo(-4, fret);
-        ctx.lineTo(4, fret);
+        ctx.moveTo(fret, -4);
+        ctx.lineTo(fret, 4);
         ctx.stroke();
     }
     ctx.fillStyle = '#c7bac8';
-    ctx.fillRect(-7, -70, 14, 8);
+    ctx.fillRect(-82, -7, 12, 14);
     ctx.restore();
 
-    // Arms pose the player actively picking and fretting.
+    // Arms cross over the guitar at the picking and fretting positions.
     ctx.strokeStyle = '#c59f99';
     ctx.lineWidth = 9;
     ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(-30, -3);
-    ctx.lineTo(-10, 16);
-    ctx.lineTo(7, 18);
+    ctx.lineTo(-48, 8);
+    ctx.lineTo(-62, 4);
     ctx.moveTo(29, -4);
-    ctx.lineTo(42, 8);
-    ctx.lineTo(31, 17);
+    ctx.lineTo(26, 12);
+    ctx.lineTo(12, 10);
     ctx.stroke();
 
     // Face and expression.
