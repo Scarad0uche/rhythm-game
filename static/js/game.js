@@ -62,6 +62,10 @@ const canvas = document.getElementById('game-canvas');
 const ctx = canvas.getContext('2d');
 const drummerImage = new Image();
 drummerImage.src = '/static/images/drummer-cutout.png';
+const bassistImage = new Image();
+bassistImage.src = '/static/images/bassist-cutout.png';
+const razorThoughtImage = new Image();
+razorThoughtImage.src = '/static/images/razor-thought.png';
 const menuScreen = document.getElementById('menu-screen');
 const gameScreen = document.getElementById('game-screen');
 const resultsScreen = document.getElementById('results-screen');
@@ -516,6 +520,7 @@ function drawBandBackground() {
     ctx.lineTo(SCREEN_WIDTH, 550);
     ctx.stroke();
 
+    drawBassPlayer(310, 510);
     drawDrummer(900, 452, 0.92);
     ctx.restore();
 }
@@ -593,8 +598,10 @@ function drawDrummer(x, y, scale) {
     const beat = performance.now() * 0.008;
     const leftHit = Math.sin(beat);
     const rightHit = Math.sin(beat + Math.PI);
-    const leftStickX = -52 - leftHit * 4;
-    const rightStickX = 52 - rightHit * 4;
+    const leftHand = { x: -18, y: 13 };
+    const rightHand = { x: 51, y: 13 };
+    const leftTip = { x: -18, y: 88 + leftHit * 9 };
+    const rightTip = { x: 82, y: 18 + rightHit * 3 };
 
     // Cymbal stands and cymbals sit behind the player.
     ctx.strokeStyle = '#77717d';
@@ -640,6 +647,16 @@ function drawDrummer(x, y, scale) {
     ctx.beginPath();
     ctx.ellipse(0, 101, 47, 13, 0, 0, Math.PI * 2);
     ctx.fill();
+
+    ctx.strokeStyle = '#d7ccd9';
+    ctx.lineWidth = 3;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(leftHand.x, leftHand.y);
+    ctx.lineTo(leftTip.x, leftTip.y);
+    ctx.moveTo(rightHand.x, rightHand.y);
+    ctx.lineTo(rightTip.x, rightTip.y);
+    ctx.stroke();
     ctx.restore();
 
     if (drummerImage.complete) {
@@ -648,19 +665,146 @@ function drawDrummer(x, y, scale) {
         ctx.drawImage(drummerImage, x - 85, y - 124, 170, 205);
         ctx.restore();
     }
+}
+
+function drawBassPlayer(x, y) {
+    if (!bassistImage.complete || !bassistImage.naturalWidth) return;
+
+    const beat = performance.now() * 0.009;
+    const pluck = Math.sin(beat);
+    const leftHand = { x: -25, y: -65 };
+    const rightHand = { x: 26, y: -62 + pluck * 2 };
+
+    if (razorThoughtImage.complete && razorThoughtImage.naturalWidth) {
+        ctx.drawImage(razorThoughtImage, x + 24, y - 218, 96, 76);
+    }
+    ctx.drawImage(bassistImage, x - 65, y - 216, 130, 216);
 
     ctx.save();
     ctx.translate(x, y);
-    ctx.scale(scale, scale);
-    ctx.strokeStyle = '#d7ccd9';
-    ctx.lineWidth = 5;
+
+    ctx.strokeStyle = '#391722';
+    ctx.lineWidth = 7;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.moveTo(-31, -5);
-    ctx.lineTo(-82, 20 + leftHit * 7);
-    ctx.moveTo(31, -5);
-    ctx.lineTo(38, 98 + rightHit * 7);
+    ctx.moveTo(-30, -94);
+    ctx.lineTo(31, -46);
     ctx.stroke();
+
+    ctx.fillStyle = '#26202c';
+    ctx.strokeStyle = '#100f14';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(-30, -72);
+    ctx.lineTo(12, -88);
+    ctx.lineTo(19, -94);
+    ctx.lineTo(26, -90);
+    ctx.lineTo(22, -80);
+    ctx.lineTo(15, -75);
+    ctx.lineTo(-28, -58);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#70253a';
+    ctx.beginPath();
+    ctx.moveTo(10, -102);
+    ctx.quadraticCurveTo(20, -107, 28, -98);
+    ctx.lineTo(42, -80);
+    ctx.quadraticCurveTo(48, -72, 42, -64);
+    ctx.lineTo(31, -48);
+    ctx.quadraticCurveTo(25, -41, 17, -47);
+    ctx.lineTo(5, -63);
+    ctx.lineTo(5, -78);
+    ctx.lineTo(1, -92);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = '#241c25';
+    ctx.beginPath();
+    ctx.ellipse(25, -73, 12, 9, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#d7ccd9';
+    ctx.lineWidth = 1.3;
+    for (let string = 0; string < 4; string++) {
+        const offset = -2.4 + string * 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-28, -65 + offset);
+        ctx.lineTo(39, -78 + offset);
+        ctx.stroke();
+    }
+
+    ctx.strokeStyle = '#a998a9';
+    ctx.lineWidth = 1;
+    for (let fret = -20; fret < 8; fret += 7) {
+        const fretY = -65 - (fret + 28) * 0.25;
+        ctx.beginPath();
+        ctx.moveTo(fret - 2, fretY - 5);
+        ctx.lineTo(fret + 2, fretY + 5);
+        ctx.stroke();
+    }
+
+    ctx.fillStyle = '#17131a';
+    ctx.strokeStyle = '#100f14';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-29, -72);
+    ctx.lineTo(-39, -68);
+    ctx.lineTo(-39, -59);
+    ctx.lineTo(-28, -58);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = '#100f14';
+    ctx.lineWidth = 13;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-35, -92);
+    ctx.lineTo(-41, -80);
+    ctx.lineTo(leftHand.x, leftHand.y);
+    ctx.moveTo(35, -92);
+    ctx.lineTo(41, -79);
+    ctx.lineTo(rightHand.x, rightHand.y);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#9b1f2c';
+    ctx.lineWidth = 9;
+    ctx.beginPath();
+    ctx.moveTo(-35, -92);
+    ctx.lineTo(-41, -80);
+    ctx.moveTo(35, -92);
+    ctx.lineTo(41, -79);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#dfb47d';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(-41, -80);
+    ctx.lineTo(leftHand.x, leftHand.y);
+    ctx.moveTo(41, -79);
+    ctx.lineTo(rightHand.x, rightHand.y);
+    ctx.stroke();
+
+    for (const hand of [leftHand, rightHand]) {
+        ctx.fillStyle = '#f0c181';
+        ctx.strokeStyle = '#100f14';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.ellipse(hand.x, hand.y, 6, 7, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#ffe0a0';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(hand.x - 3, hand.y - 1);
+        ctx.quadraticCurveTo(hand.x, hand.y - 4, hand.x + 3, hand.y - 1);
+        ctx.stroke();
+    }
+
     ctx.restore();
 }
 
