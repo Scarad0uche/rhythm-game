@@ -581,7 +581,6 @@ function drawBandBackground() {
 
     drawBassRig(175, 468);
     drawBassPlayer(310, 510);
-    drawPlayerGuitarist(600, 510, 1.05, gameState.playerMood);
     drawDrummer(900, 452, 0.92);
     ctx.restore();
 }
