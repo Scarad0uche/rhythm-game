@@ -6,6 +6,7 @@ Serves the web interface and provides API for game logic
 from flask import Flask, render_template, jsonify, request
 from flask_cors import CORS
 import json
+import math
 import time
 from main import BeatMap, GameState, Difficulty, JudgmentType, LANE_KEYS
 
@@ -21,6 +22,67 @@ GAME_START_COUNTDOWN = 5.0
 # Time it takes a note to travel from the top of the lanes to the hit zone.
 # At 120 BPM this is four beats.
 INITIAL_NOTE_LEAD_BEATS = 4
+HOLD_POINTS_PER_BEAT = 50
+
+
+def _hold_note_end_beats(notes, difficulty):
+    duration = 1.0 if difficulty == Difficulty.HARD else 2.0
+    hold_ends = {}
+    for note_id, note in enumerate(notes):
+        if note.beat % 16 != 8:
+            continue
+        next_same_lane = next(
+            (later.beat for later in notes[note_id + 1:] if later.lane == note.lane),
+            None,
+        )
+        if next_same_lane is None or next_same_lane - note.beat >= duration + 0.3:
+            hold_ends[note_id] = note.beat + duration
+    return hold_ends
+
+
+def _accrue_hold_points(game_state, hold, current_beat):
+    completed_beats = max(0, min(current_beat, hold['end_beat']) - hold['start_beat'])
+    total_points = int(completed_beats * HOLD_POINTS_PER_BEAT)
+    points = max(0, total_points - hold['earned_points'])
+    hold['earned_points'] = total_points
+    game_state.score += points
+
+
+def _finish_hold(game_state, hold, current_beat, automatic=False):
+    _accrue_hold_points(game_state, hold, current_beat)
+    note = game_state.beatmap.notes[hold['note_id']]
+    timing_diff = abs(hold['end_beat'] - current_beat)
+
+    if automatic or timing_diff >= 0.3:
+        judgment = JudgmentType.MISS
+        game_state.miss_count += 1
+        game_state.combo = 0
+    elif timing_diff < 0.1:
+        judgment = JudgmentType.PERFECT
+    elif timing_diff < 0.2:
+        judgment = JudgmentType.GOOD
+    else:
+        judgment = JudgmentType.BAD
+
+    if judgment != JudgmentType.MISS:
+        game_state.score += judgment.value
+        if judgment == JudgmentType.PERFECT:
+            game_state.perfect_count += 1
+        elif judgment == JudgmentType.GOOD:
+            game_state.good_count += 1
+        else:
+            game_state.bad_count += 1
+        game_state.combo += 1
+        game_state.max_combo = max(game_state.max_combo, game_state.combo)
+
+    note.judgment = judgment
+    game_state.judgment_text = judgment.name
+    game_state.judgment_timer = 0.3
+    return {
+        'lane': hold['lane'],
+        'note_id': hold['note_id'],
+        'judgment': judgment.name,
+    }
 
 
 @app.route('/')
@@ -55,21 +117,32 @@ def create_game():
     
     game_state = GameState(difficulty_map.get(difficulty, Difficulty.NORMAL))
     game_state.start_time += GAME_START_COUNTDOWN
+    hold_end_beats = _hold_note_end_beats(
+        game_state.beatmap.notes,
+        game_state.difficulty,
+    )
     for note in game_state.beatmap.notes:
         note.beat += INITIAL_NOTE_LEAD_BEATS
     game_sessions[session_id] = {
         'state': game_state,
-        'creation_time': time.time()
+        'creation_time': time.time(),
+        'hold_end_beats': hold_end_beats,
+        'active_holds': {},
     }
     
     # Serialize beatmap notes
     notes = []
-    for note in game_state.beatmap.notes:
-        notes.append({
+    for note_id, note in enumerate(game_state.beatmap.notes):
+        serialized_note = {
             'lane': note.lane,
             'beat': note.beat,
-            'id': game_state.beatmap.notes.index(note)
-        })
+            'id': note_id,
+        }
+        if note_id in hold_end_beats:
+            serialized_note['hold_end_beat'] = (
+                hold_end_beats[note_id] + INITIAL_NOTE_LEAD_BEATS
+            )
+        notes.append(serialized_note)
     
     return jsonify({
         'session_id': session_id,
@@ -102,19 +175,27 @@ def handle_hit(session_id):
             'in_countdown': True,
         })
     
-    data = request.json
-    
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Expected a JSON request body'}), 400
     lane = data.get('lane')
     current_beat = data.get('current_beat')
-    
-    if not isinstance(lane, int) or not 0 <= lane < len(LANE_KEYS):
+
+    if isinstance(lane, bool) or not isinstance(lane, int) or not 0 <= lane < len(LANE_KEYS):
         return jsonify({'error': 'Invalid lane'}), 400
+    if (
+        isinstance(current_beat, bool)
+        or not isinstance(current_beat, (int, float))
+        or not math.isfinite(current_beat)
+    ):
+        return jsonify({'error': 'Invalid current beat'}), 400
 
     # Temporarily set current beat for hit detection
     game_state.current_beat = current_beat
 
     hit_note_id = None
     best_note = None
+    best_note_id = None
     best_diff = 0.3
     for note_id, note in enumerate(game_state.beatmap.notes):
         if note.is_hit or note.lane != lane:
@@ -122,18 +203,84 @@ def handle_hit(session_id):
         diff = abs(note.beat - current_beat)
         if diff < best_diff:
             best_note = note
+            best_note_id = note_id
             best_diff = diff
 
-    game_state.handle_key_press(LANE_KEYS[lane])
-    if best_note and best_note.is_hit:
-        hit_note_id = game_state.beatmap.notes.index(best_note)
+    if lane in session_data['active_holds']:
+        return jsonify({
+            'score': game_state.score,
+            'combo': game_state.combo,
+            'hit_note_id': None,
+            'hold_in_progress': True,
+            'hold_started': False,
+        })
+
+    hold_end_beat = session_data['hold_end_beats'].get(best_note_id)
+    hold_started = best_note is not None and hold_end_beat is not None
+    if hold_started:
+        best_note.is_hit = True
+        game_state.lane_press_time[lane] = 0.1
+        session_data['active_holds'][lane] = {
+            'lane': lane,
+            'note_id': best_note_id,
+            'start_beat': current_beat,
+            'end_beat': hold_end_beat + INITIAL_NOTE_LEAD_BEATS,
+            'earned_points': 0,
+        }
+        hit_note_id = best_note_id
+    else:
+        game_state.handle_key_press(LANE_KEYS[lane])
+        if best_note and best_note.is_hit:
+            hit_note_id = best_note_id
     
     return jsonify({
         'score': game_state.score,
         'combo': game_state.combo,
-        'judgment': game_state.judgment_text if hit_note_id is not None else None,
+        'judgment': (
+            None if hold_started else
+            game_state.judgment_text if hit_note_id is not None else None
+        ),
         'hit_note_id': hit_note_id,
+        'hold_started': hold_started,
+        'hold_end_beat': (
+            hold_end_beat + INITIAL_NOTE_LEAD_BEATS if hold_started else None
+        ),
         'in_countdown': False,
+    })
+
+
+@app.route('/api/game/<session_id>/release', methods=['POST'])
+def release_hold(session_id):
+    """Finish a hold note when its key is released."""
+    if session_id not in game_sessions:
+        return jsonify({'error': 'Session not found'}), 404
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Expected a JSON request body'}), 400
+    lane = data.get('lane')
+    current_beat = data.get('current_beat')
+    if isinstance(lane, bool) or not isinstance(lane, int) or not 0 <= lane < len(LANE_KEYS):
+        return jsonify({'error': 'Invalid lane'}), 400
+    if (
+        isinstance(current_beat, bool)
+        or not isinstance(current_beat, (int, float))
+        or not math.isfinite(current_beat)
+    ):
+        return jsonify({'error': 'Invalid current beat'}), 400
+
+    session_data = game_sessions[session_id]
+    hold = session_data['active_holds'].pop(lane, None)
+    if hold is None:
+        return jsonify({'error': 'No active hold in this lane'}), 404
+
+    game_state = session_data['state']
+    completed_hold = _finish_hold(game_state, hold, current_beat)
+    return jsonify({
+        'score': game_state.score,
+        'combo': game_state.combo,
+        'max_combo': game_state.max_combo,
+        'completed_hold': completed_hold,
     })
 
 
@@ -161,6 +308,16 @@ def update_game(session_id):
     }
     if not in_countdown:
         game_state.update(dt)
+    completed_holds = []
+    if not in_countdown:
+        for lane, hold in list(session_data['active_holds'].items()):
+            if game_state.current_beat > hold['end_beat'] + 0.3:
+                completed_holds.append(
+                    _finish_hold(game_state, hold, game_state.current_beat, automatic=True)
+                )
+                del session_data['active_holds'][lane]
+            else:
+                _accrue_hold_points(game_state, hold, game_state.current_beat)
     missed_note_ids = [
         note_id for note_id in unplayed_before_update
         if game_state.beatmap.notes[note_id].judgment == JudgmentType.MISS
@@ -169,8 +326,9 @@ def update_game(session_id):
     return jsonify({
         'combo': game_state.combo,
         'score': game_state.score,
-        'game_over': game_state.game_over,
+        'game_over': game_state.game_over and not session_data['active_holds'],
         'missed_note_ids': missed_note_ids,
+        'completed_holds': completed_holds,
         'in_countdown': in_countdown,
         'countdown_remaining': max(0, GAME_START_COUNTDOWN - elapsed),
     })

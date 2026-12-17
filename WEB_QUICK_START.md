@@ -19,6 +19,7 @@ Then open: **http://localhost:5000**
 - [ ] Can select difficulty
 - [ ] Can start a game
 - [ ] D, F, J, K keys work
+- [ ] Hold notes can be held through their red trail and released at the tail
 - [ ] Notes fall smoothly
 - [ ] Scoring works
 - [ ] Results display correctly
@@ -38,6 +39,8 @@ Then open: **http://localhost:5000**
 ---
 
 ## 🔄 Architecture
+
+For a hold note, press its lane key at the head, keep it held while the translucent red trail passes, then release when the tail reaches the hit line. Holding earns 50 points per beat; releasing on time adds the normal timing judgment bonus.
 
 **Client (Browser)**
 - HTML5 Canvas rendering
@@ -108,6 +111,7 @@ Deploy Docker container
 - `GET /api/health` - Health check
 - `POST /api/game/create` - Create new session
 - `POST /api/game/{id}/hit` - Handle note hit
+- `POST /api/game/{id}/release` - Release and score a hold note
 - `POST /api/game/{id}/update` - Update game state
 - `GET /api/game/{id}/results` - Get final results
 

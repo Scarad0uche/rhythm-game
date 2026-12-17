@@ -47,6 +47,7 @@ let gameState = {
     gameOver: false,
     hitNotes: new Set(),
     noteJudgments: new Map(),
+    activeHolds: new Map(),
     judgmentText: '',
     judgmentTimer: 0,
     resultsRequested: false,
@@ -98,6 +99,12 @@ function setupEventListeners() {
 
     // Keyboard input
     document.addEventListener('keydown', handleKeyPress);
+    document.addEventListener('keyup', handleKeyRelease);
+    window.addEventListener('blur', () => {
+        for (const lane of gameState.activeHolds.keys()) {
+            releaseHold(lane);
+        }
+    });
 }
 
 async function startGame() {
@@ -120,6 +127,7 @@ async function startGame() {
         gameState.countdownDuration = data.countdown_duration;
         gameState.hitNotes.clear();
         gameState.noteJudgments.clear();
+        gameState.activeHolds.clear();
         gameState.lanePressTime = [0, 0, 0, 0];
         gameState.judgmentText = '';
         gameState.judgmentTimer = 0;
@@ -153,8 +161,17 @@ function handleKeyPress(e) {
 
     if (laneIndex !== -1) {
         e.preventDefault();
+        if (gameState.activeHolds.has(laneIndex)) return;
         gameState.lanePressTime[laneIndex] = 0.1;
         handleNoteHit(laneIndex);
+    }
+}
+
+function handleKeyRelease(e) {
+    const laneIndex = LANE_KEYS.indexOf(e.key.toLowerCase());
+    if (laneIndex !== -1 && gameState.activeHolds.has(laneIndex)) {
+        e.preventDefault();
+        releaseHold(laneIndex);
     }
 }
 
@@ -189,16 +206,15 @@ async function handleNoteHit(lane) {
         }
         if (data.hit_note_id !== null) {
             gameState.hitNotes.add(data.hit_note_id);
-            recordNoteJudgment(data.hit_note_id, data.judgment);
-        }
-
-        // Update counts (we need to track this client-side)
-        if (data.hit_note_id !== null && data.judgment === 'PERFECT') {
-            gameState.perfectCount++;
-        } else if (data.hit_note_id !== null && data.judgment === 'GOOD') {
-            gameState.goodCount++;
-        } else if (data.hit_note_id !== null && data.judgment === 'BAD') {
-            gameState.badCount++;
+            if (data.hold_started) {
+                gameState.activeHolds.set(lane, {
+                    noteId: data.hit_note_id,
+                    endBeat: data.hold_end_beat,
+                });
+            } else {
+                recordNoteJudgment(data.hit_note_id, data.judgment);
+                updateJudgmentCount(data.judgment);
+            }
         }
 
         gameState.maxCombo = Math.max(gameState.maxCombo, gameState.combo);
@@ -207,6 +223,41 @@ async function handleNoteHit(lane) {
         if (targetNote) gameState.hitNotes.delete(targetNote.id);
         console.error('Error handling hit:', error);
     }
+}
+
+async function releaseHold(lane) {
+    try {
+        const response = await fetch(`/api/game/${gameState.sessionId}/release`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                lane,
+                current_beat: gameState.currentBeat,
+            })
+        });
+        if (!response.ok) throw new Error(`Hold release failed: ${response.status}`);
+
+        const data = await response.json();
+        gameState.activeHolds.delete(lane);
+        gameState.score = data.score;
+        gameState.combo = data.combo;
+        gameState.maxCombo = Math.max(gameState.maxCombo, data.max_combo);
+        const completedHold = data.completed_hold;
+        if (completedHold) {
+            updateJudgmentCount(completedHold.judgment);
+            recordNoteJudgment(completedHold.note_id, completedHold.judgment);
+        }
+        updateGameUI();
+    } catch (error) {
+        console.error('Error releasing hold note:', error);
+    }
+}
+
+function updateJudgmentCount(judgment) {
+    if (judgment === 'PERFECT') gameState.perfectCount++;
+    else if (judgment === 'GOOD') gameState.goodCount++;
+    else if (judgment === 'BAD') gameState.badCount++;
+    else if (judgment === 'MISS') gameState.missCount++;
 }
 
 async function updateGameState(dt) {
@@ -226,9 +277,15 @@ async function updateGameState(dt) {
         gameState.gameOver = data.game_over;
         for (const noteId of data.missed_note_ids) {
             gameState.hitNotes.add(noteId);
-            gameState.missCount++;
+            updateJudgmentCount('MISS');
             recordNoteJudgment(noteId, 'MISS');
         }
+        for (const hold of data.completed_holds) {
+            gameState.activeHolds.delete(hold.lane);
+            updateJudgmentCount(hold.judgment);
+            recordNoteJudgment(hold.note_id, hold.judgment);
+        }
+        gameState.maxCombo = Math.max(gameState.maxCombo, gameState.combo);
 
         updateGameUI();
     } catch (error) {
@@ -323,6 +380,7 @@ function gameLoop(now) {
         renderGame();
 
         if (gameState.gameOver && gameState.noteJudgments.size === 0 &&
+            gameState.activeHolds.size === 0 &&
             !gameState.resultsRequested) {
             gameState.resultsRequested = true;
             showResults();
@@ -372,6 +430,9 @@ function renderGame() {
                 const note = gameState.beatmap.notes[i];
                 if (gameState.hitNotes.has(note.id)) continue;
                 drawNote(note);
+            }
+            for (const hold of gameState.activeHolds.values()) {
+                drawHoldTrail(hold.lane, gameState.currentBeat, hold.endBeat);
             }
         }
 
@@ -1046,8 +1107,11 @@ function drawNote(note) {
     ctx.lineTo(center + noteWidth / 2 - skew, head.y + noteHeight / 2);
     ctx.lineTo(center - noteWidth / 2 - skew, head.y + noteHeight / 2);
     ctx.closePath();
-    ctx.fillStyle = LANE_COLORS[note.lane];
-    ctx.shadowColor = LANE_COLORS[note.lane];
+    const noteColor = holdEndBeat && holdEndBeat > note.beat
+        ? '#b52a2a'
+        : LANE_COLORS[note.lane];
+    ctx.fillStyle = noteColor;
+    ctx.shadowColor = noteColor;
     ctx.shadowBlur = 8 + head.depth * 10;
     ctx.fill();
     ctx.shadowBlur = 0;
@@ -1076,12 +1140,12 @@ function drawHoldTrail(lane, startBeat, endBeat) {
     ctx.lineTo(nearCenter + nearWidth / 2, nearY);
     ctx.lineTo(nearCenter - nearWidth / 2, nearY);
     ctx.closePath();
-    ctx.fillStyle = 'rgba(190, 137, 255, 0.48)';
-    ctx.shadowColor = '#b974ff';
+    ctx.fillStyle = 'rgba(165, 31, 32, 0.42)';
+    ctx.shadowColor = '#a51f20';
     ctx.shadowBlur = 12;
     ctx.fill();
     ctx.shadowBlur = 0;
-    ctx.strokeStyle = 'rgba(235, 208, 255, 0.88)';
+    ctx.strokeStyle = 'rgba(245, 168, 168, 0.8)';
     ctx.lineWidth = 1;
     ctx.stroke();
 }
