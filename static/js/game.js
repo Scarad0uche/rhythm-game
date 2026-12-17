@@ -60,6 +60,8 @@ let updatePending = false;
 // UI Elements
 const canvas = document.getElementById('game-canvas');
 const ctx = canvas.getContext('2d');
+const drummerImage = new Image();
+drummerImage.src = '/static/images/drummer-cutout.png';
 const menuScreen = document.getElementById('menu-screen');
 const gameScreen = document.getElementById('game-screen');
 const resultsScreen = document.getElementById('results-screen');
@@ -504,22 +506,7 @@ function drawPerspectiveLane() {
 }
 
 function drawBandBackground() {
-    const now = performance.now();
-    const mood = now < gameState.playerMoodUntil ? gameState.playerMood : 'chill';
-
     ctx.save();
-    const leftLight = ctx.createRadialGradient(315, 300, 10, 315, 300, 360);
-    leftLight.addColorStop(0, 'rgba(133, 34, 55, 0.48)');
-    leftLight.addColorStop(1, 'rgba(133, 34, 55, 0)');
-    ctx.fillStyle = leftLight;
-    ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
-
-    const rightLight = ctx.createRadialGradient(900, 290, 5, 900, 290, 340);
-    rightLight.addColorStop(0, 'rgba(106, 69, 145, 0.4)');
-    rightLight.addColorStop(1, 'rgba(106, 69, 145, 0)');
-    ctx.fillStyle = rightLight;
-    ctx.fillRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
-
     ctx.fillStyle = 'rgba(5, 5, 8, 0.66)';
     ctx.fillRect(0, 550, SCREEN_WIDTH, 250);
     ctx.strokeStyle = 'rgba(193, 145, 220, 0.3)';
@@ -529,9 +516,7 @@ function drawBandBackground() {
     ctx.lineTo(SCREEN_WIDTH, 550);
     ctx.stroke();
 
-    drawBackingMusician(310, 482, 0.9);
     drawDrummer(900, 452, 0.92);
-    drawPlayerGuitarist(610, 475, 1.08, mood);
     ctx.restore();
 }
 
@@ -604,67 +589,77 @@ function drawDrummer(x, y, scale) {
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(scale, scale);
-    ctx.strokeStyle = '#8c7c88';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.moveTo(-55, 0);
-    ctx.lineTo(-55, 42);
-    ctx.moveTo(-55, 5);
-    ctx.lineTo(-83, 5);
-    ctx.moveTo(56, -7);
-    ctx.lineTo(56, 42);
-    ctx.moveTo(56, -2);
-    ctx.lineTo(84, -2);
-    ctx.stroke();
-    ctx.fillStyle = '#aaa0a8';
-    ctx.beginPath();
-    ctx.ellipse(-70, 0, 22, 4, 0, 0, Math.PI * 2);
-    ctx.ellipse(70, -7, 22, 4, 0, 0, Math.PI * 2);
-    ctx.fill();
 
-    ctx.fillStyle = '#26232b';
+    const beat = performance.now() * 0.008;
+    const leftHit = Math.sin(beat);
+    const rightHit = Math.sin(beat + Math.PI);
+    const leftStickX = -52 - leftHit * 4;
+    const rightStickX = 52 - rightHit * 4;
+
+    // Cymbal stands and cymbals sit behind the player.
+    ctx.strokeStyle = '#77717d';
+    ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.ellipse(0, 31, 52, 16, 0, 0, Math.PI * 2);
+    ctx.moveTo(-82, 25);
+    ctx.lineTo(-82, 105);
+    ctx.moveTo(82, 18);
+    ctx.lineTo(82, 105);
+    ctx.stroke();
+
+    ctx.fillStyle = '#d0c5d7';
+    ctx.beginPath();
+    ctx.ellipse(-82, 22, 28, 7, 0, 0, Math.PI * 2);
+    ctx.ellipse(82, 15, 28, 7, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = '#ac8ca4';
+    ctx.strokeStyle = '#9d829f';
     ctx.lineWidth = 2;
     ctx.stroke();
-    ctx.fillStyle = '#6b2638';
-    ctx.beginPath();
-    ctx.ellipse(0, 29, 42, 12, 0, 0, Math.PI * 2);
-    ctx.fill();
 
-    ctx.fillStyle = '#201d23';
+    // Stool and snare are in front of the cymbal hardware and behind the character.
+    ctx.fillStyle = '#17151b';
     ctx.beginPath();
-    ctx.moveTo(-26, -4);
-    ctx.lineTo(-22, -43);
-    ctx.lineTo(22, -43);
-    ctx.lineTo(27, -4);
-    ctx.closePath();
+    ctx.ellipse(0, 88, 31, 10, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#c8a9a0';
-    ctx.beginPath();
-    ctx.arc(0, -57, 16, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#111014';
-    ctx.beginPath();
-    ctx.arc(0, -63, 18, Math.PI, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#c8a9a0';
+    ctx.strokeStyle = '#77717d';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(-20, -12);
-    ctx.lineTo(-42, -31);
-    ctx.moveTo(20, -12);
-    ctx.lineTo(42, -31);
+    ctx.moveTo(-13, 96);
+    ctx.lineTo(-22, 126);
+    ctx.moveTo(13, 96);
+    ctx.lineTo(22, 126);
     ctx.stroke();
-    ctx.strokeStyle = '#d8d0d8';
-    ctx.lineWidth = 2;
+
+    ctx.fillStyle = '#27232d';
     ctx.beginPath();
-    ctx.moveTo(-42, -31);
-    ctx.lineTo(-65, -12);
-    ctx.moveTo(42, -31);
-    ctx.lineTo(66, -22);
+    ctx.ellipse(0, 104, 58, 19, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ad98aa';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.fillStyle = '#70253a';
+    ctx.beginPath();
+    ctx.ellipse(0, 101, 47, 13, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    if (drummerImage.complete) {
+        ctx.save();
+        ctx.globalAlpha = 1;
+        ctx.drawImage(drummerImage, x - 85, y - 124, 170, 205);
+        ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(scale, scale);
+    ctx.strokeStyle = '#d7ccd9';
+    ctx.lineWidth = 5;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-31, -5);
+    ctx.lineTo(-82, 20 + leftHit * 7);
+    ctx.moveTo(31, -5);
+    ctx.lineTo(38, 98 + rightHit * 7);
     ctx.stroke();
     ctx.restore();
 }
