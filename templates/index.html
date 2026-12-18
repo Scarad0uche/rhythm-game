@@ -8,39 +8,104 @@
 </head>
 <body>
     <div id="game-container">
-        <!-- Menu Screen -->
-        <div id="menu-screen" class="screen active">
+        <div id="title-screen" class="screen active" data-era="emo">
             <div class="grain"></div>
-            <div class="menu-content">
+            <main class="title-layout" tabindex="-1">
+                <section class="title-copy">
+                    <p class="eyebrow">NOCTURNE RECORDS <span id="title-era-number">01 / 04</span></p>
+                    <p class="title-overline">Now playing in your head</p>
+                    <h1><span id="title-era-primary">2000s</span><br><span id="title-era-secondary">EMO</span></h1>
+                    <p id="title-era-tagline" class="title-tagline">Black eyeliner. Loud guitars. Everything feels too much.</p>
+                    <p class="title-hint">HOVER OVER THE RECORD TO EXPLORE</p>
+                </section>
+
+                <section id="record-stage" class="record-stage" aria-label="Album record and main menu">
+                    <div class="record-sleeve" aria-hidden="true">
+                        <div class="sleeve-art">
+                            <span class="sleeve-mark">N</span>
+                            <span class="sleeve-title" id="sleeve-era-name">AFTER<br>THE<br>STATIC</span>
+                            <span class="sleeve-caption">NOCTURNE RECORDS · SIDE A</span>
+                        </div>
+                    </div>
+                    <button id="record-disc" class="record-disc" type="button" aria-label="Open the record menu" aria-expanded="false">
+                        <span class="record-grooves"></span>
+                        <span class="record-label">
+                            <span class="record-label-mark">N</span>
+                            <span class="record-label-name">NOCTURNE</span>
+                            <span class="record-label-side">33⅓ RPM · SIDE A</span>
+                        </span>
+                    </button>
+                    <nav class="title-options" aria-label="Main menu">
+                        <button type="button" data-screen="library-screen"><span>01</span> MUSIC LIBRARY <b>→</b></button>
+                        <button type="button" data-screen="tutorial-screen"><span>02</span> TUTORIAL <b>→</b></button>
+                        <button type="button" data-screen="settings-screen"><span>03</span> SETTINGS <b>→</b></button>
+                    </nav>
+                </section>
+            </main>
+        </div>
+
+        <div id="library-screen" class="screen">
+            <div class="grain"></div>
+            <div class="menu-content library-content">
                 <header class="band-header">
                     <div class="band-mark">NG</div>
                     <div>
-                        <p class="eyebrow">new album / 2006</p>
-                        <h1>NOCTURNE <span>GAME</span></h1>
+                        <p class="eyebrow">NOCTURNE RECORDS · DEMO SHELF</p>
+                        <h1>THE <span>LIBRARY</span></h1>
                     </div>
+                    <button class="text-button back-button" type="button" data-screen="title-screen">← BACK TO COVER</button>
                 </header>
 
-                <div class="menu-layout">
+                <section class="track-shelf" aria-label="Choose a placeholder track">
+                    <div class="shelf-heading">
+                        <p class="section-label">CHOOSE A RECORD</p>
+                        <p class="shelf-note">DEMO TRACKS · GENERATED BEATMAPS · NO AUDIO YET</p>
+                    </div>
+                    <div class="track-grid">
+                        <button class="track-card active" type="button" data-song-id="static-hearts">
+                            <span class="track-art track-art-emo">01</span>
+                            <span class="track-info"><b>Static Hearts</b><small>2000s EMO · PLACEHOLDER</small></span>
+                            <span class="track-check" aria-hidden="true">●</span>
+                        </button>
+                        <button class="track-card" type="button" data-song-id="chrome-angel">
+                            <span class="track-art track-art-glam">02</span>
+                            <span class="track-info"><b>Chrome Angel</b><small>GLAM METAL · PLACEHOLDER</small></span>
+                            <span class="track-check" aria-hidden="true">●</span>
+                        </button>
+                        <button class="track-card" type="button" data-song-id="starlight-signal">
+                            <span class="track-art track-art-kpop">03</span>
+                            <span class="track-info"><b>Starlight Signal</b><small>K-POP IDOL · PLACEHOLDER</small></span>
+                            <span class="track-check" aria-hidden="true">●</span>
+                        </button>
+                        <button class="track-card" type="button" data-song-id="sugar-reverie">
+                            <span class="track-art track-art-lolita">04</span>
+                            <span class="track-info"><b>Sugar Reverie</b><small>LOLITA POP · PLACEHOLDER</small></span>
+                            <span class="track-check" aria-hidden="true">●</span>
+                        </button>
+                    </div>
+                </section>
+
+                <div class="menu-layout library-controls">
                     <section class="menu-main">
-                        <p class="subtitle">four keys / one broken heart</p>
+                        <p class="subtitle">Pick the difficulty. Make it yours.</p>
                         <div class="difficulty-selector">
-                            <p class="section-label">CHOOSE THE SETLIST</p>
+                            <p class="section-label">CHOOSE YOUR DIFFICULTY</p>
                             <div class="difficulty-buttons">
-                                <button class="difficulty-btn" data-difficulty="EASY"><span>01</span>EASY</button>
-                                <button class="difficulty-btn active" data-difficulty="NORMAL"><span>02</span>NORMAL</button>
-                                <button class="difficulty-btn" data-difficulty="HARD"><span>03</span>HARD</button>
+                                <button class="difficulty-btn" data-difficulty="EASY" type="button"><span>01</span>EASY</button>
+                                <button class="difficulty-btn active" data-difficulty="NORMAL" type="button"><span>02</span>NORMAL</button>
+                                <button class="difficulty-btn" data-difficulty="HARD" type="button"><span>03</span>HARD</button>
                             </div>
                         </div>
-                        <button id="start-btn" class="btn btn-primary">PLAY TONIGHT <b>→</b></button>
+                        <button id="start-btn" class="btn btn-primary">PLAY SELECTED TRACK <b>→</b></button>
                     </section>
 
                     <aside class="instructions">
-                        <p class="section-label">Liner Notes</p>
+                        <p class="section-label">THE SETLIST</p>
                         <ol>
-                            <li><strong>D F J K</strong><span>hit the lanes</span></li>
-                            <li><strong>THE LINE</strong><span>time the impact</span></li>
-                            <li><strong>RED TRAIL</strong><span>hold the key, release at the tail</span></li>
-                            <li><strong>NO BREAKS</strong><span>protect your combo</span></li>
+                            <li><strong>D F J K</strong><span>hit the matching lanes</span></li>
+                            <li><strong>THE LINE</strong><span>time each note</span></li>
+                            <li><strong>RED TRAIL</strong><span>hold, then release</span></li>
+                            <li><strong>DEMO</strong><span>each record has its own pattern</span></li>
                         </ol>
                         <div class="key-strip" aria-hidden="true">
                             <span>D</span><span>F</span><span>J</span><span>K</span>
@@ -48,6 +113,44 @@
                     </aside>
                 </div>
             </div>
+        </div>
+
+        <div id="tutorial-screen" class="screen info-screen">
+            <div class="grain"></div>
+            <main class="info-card">
+                <button class="text-button info-back" type="button" data-screen="title-screen">← BACK TO COVER</button>
+                <p class="eyebrow">THE QUICK START</p>
+                <h1>HOW TO <span>PLAY</span></h1>
+                <p class="info-intro">Four lanes. Four keys. Hit each note as it reaches the glowing line.</p>
+                <div class="tutorial-keys" aria-label="Lane keys">
+                    <kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd>
+                </div>
+                <ol class="tutorial-steps">
+                    <li><b>01</b><span>Choose a record from the Music Library.</span></li>
+                    <li><b>02</b><span>Press D, F, J, or K to hit the matching lane.</span></li>
+                    <li><b>03</b><span>Hold red-trail notes, then release at the tail.</span></li>
+                    <li><b>04</b><span>Keep your combo alive and protect the hype.</span></li>
+                </ol>
+                <button class="btn btn-primary" type="button" data-screen="library-screen">CHOOSE A RECORD <b>→</b></button>
+            </main>
+        </div>
+
+        <div id="settings-screen" class="screen info-screen">
+            <div class="grain"></div>
+            <main class="info-card settings-card">
+                <button class="text-button info-back" type="button" data-screen="title-screen">← BACK TO COVER</button>
+                <p class="eyebrow">MAKE IT YOURS</p>
+                <h1>SETTINGS</h1>
+                <p class="info-intro">Tune the title screen to your taste.</p>
+                <label class="setting-row" for="setting-auto-cycle">
+                    <span><b>Automatic era rotation</b><small>Change the title-screen look every five seconds.</small></span>
+                    <input id="setting-auto-cycle" type="checkbox" checked>
+                </label>
+                <label class="setting-row" for="setting-reduced-motion">
+                    <span><b>Reduced motion</b><small>Stop the spinning record and use gentler transitions.</small></span>
+                    <input id="setting-reduced-motion" type="checkbox">
+                </label>
+            </main>
         </div>
 
         <!-- Game Screen -->

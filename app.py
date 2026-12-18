@@ -9,7 +9,7 @@ import json
 import math
 import pygame
 import time
-from main import BeatMap, GameState, Difficulty, JudgmentType, LANE_KEYS
+from main import GameState, Difficulty, JudgmentType, LANE_KEYS, Note
 
 app = Flask(__name__, template_folder='templates', static_folder='static')
 CORS(app)
@@ -25,6 +25,55 @@ GAME_START_COUNTDOWN = 5.0
 INITIAL_NOTE_LEAD_BEATS = 4
 HOLD_TICK_BEATS = 1 / 8
 HOLD_POINTS_PER_TICK = 6
+SONG_PATTERNS = {
+    'static-hearts': {
+        'lane_map': (0, 1, 2, 3),
+        'echo_phases': (),
+        'echo_lane_offset': 1,
+    },
+    'chrome-angel': {
+        'lane_map': (1, 0, 3, 2),
+        'echo_phases': (2,),
+        'echo_lane_offset': 2,
+    },
+    'starlight-signal': {
+        'lane_map': (2, 3, 0, 1),
+        'echo_phases': (0, 1),
+        'echo_lane_offset': 1,
+    },
+    'sugar-reverie': {
+        'lane_map': (3, 2, 1, 0),
+        'echo_phases': (3,),
+        'echo_lane_offset': 1,
+    },
+}
+
+
+def _apply_song_pattern(beatmap, song_id):
+    profile = SONG_PATTERNS[song_id]
+    notes = beatmap.notes
+    for note in notes:
+        note.lane = profile['lane_map'][note.lane]
+
+    occupied = {(float(note.beat), note.lane) for note in notes}
+    echoes = []
+    for note in notes:
+        beat = float(note.beat)
+        if (
+            not beat.is_integer()
+            or int(beat) % 4 not in profile['echo_phases']
+        ):
+            continue
+
+        echo_beat = beat + 0.5
+        echo_lane = (note.lane + profile['echo_lane_offset']) % len(LANE_KEYS)
+        if (echo_beat, echo_lane) in occupied:
+            continue
+        occupied.add((echo_beat, echo_lane))
+        echoes.append(Note(lane=echo_lane, beat=echo_beat))
+
+    notes.extend(echoes)
+    notes.sort(key=lambda note: note.beat)
 
 
 def _hold_note_end_beats(notes, difficulty):
@@ -208,8 +257,14 @@ def create_game():
     """Create a new game session"""
     global session_counter
     
-    data = request.json
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Expected a JSON request body'}), 400
+
     difficulty = data.get('difficulty', 'NORMAL')
+    song_id = data.get('song_id', 'static-hearts')
+    if song_id not in SONG_PATTERNS:
+        return jsonify({'error': 'Invalid song'}), 400
     
     # Map difficulty string to enum
     difficulty_map = {
@@ -222,6 +277,7 @@ def create_game():
     session_counter += 1
     
     game_state = GameState(difficulty_map.get(difficulty, Difficulty.NORMAL))
+    _apply_song_pattern(game_state.beatmap, song_id)
     hold_end_beats = _hold_note_end_beats(
         game_state.beatmap.notes,
         game_state.difficulty,
@@ -259,6 +315,7 @@ def create_game():
     
     return jsonify({
         'session_id': session_id,
+        'song_id': song_id,
         'notes': notes,
         'bpm': game_state.beatmap.bpm,
         'beat_duration': game_state.beatmap.beat_duration,

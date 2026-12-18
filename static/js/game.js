@@ -9,6 +9,36 @@ const SCREEN_HEIGHT = 800;
 const MAX_HYPE = 100;
 const LANE_COUNT = 4;
 const LANE_KEYS = ['d', 'f', 'j', 'k'];
+const TITLE_ERAS = [
+    {
+        id: 'emo',
+        primary: '2000s',
+        secondary: 'EMO',
+        tagline: 'Black eyeliner. Loud guitars. Everything feels too much.',
+        sleeve: 'AFTER\nTHE\nSTATIC',
+    },
+    {
+        id: 'glam',
+        primary: 'GLAM',
+        secondary: 'METAL',
+        tagline: 'Big hair, bigger riffs, and a spotlight that never lets go.',
+        sleeve: 'CHROME\nAND\nFIRE',
+    },
+    {
+        id: 'kpop',
+        primary: 'K-POP',
+        secondary: 'IDOL',
+        tagline: 'Bright lights. Perfect timing. Your moment starts now.',
+        sleeve: 'STARLIGHT\nSIGNAL',
+    },
+    {
+        id: 'lolita',
+        primary: 'SUGAR',
+        secondary: 'REVERIE',
+        tagline: 'Lace, ribbons, and a sweet little dream with a beat.',
+        sleeve: 'SUGAR\nREVERIE',
+    },
+];
 const LANE_COLORS = [
     '#b52a2a',
     '#8f302f',
@@ -63,6 +93,7 @@ let gameState = {
     judgmentText: '',
     judgmentTimer: 0,
     resultsRequested: false,
+    titleThemeAuto: true,
     lanePressTime: [0, 0, 0, 0],
     inCountdown: false,
     countdownRemaining: 5,
@@ -79,7 +110,11 @@ const drummerImage = new Image();
 drummerImage.src = '/static/images/drummer-cutout.png';
 const bassistImage = new Image();
 bassistImage.src = '/static/images/bassist-cutout.png';
-const menuScreen = document.getElementById('menu-screen');
+const titleScreen = document.getElementById('title-screen');
+const libraryScreen = document.getElementById('library-screen');
+const tutorialScreen = document.getElementById('tutorial-screen');
+const settingsScreen = document.getElementById('settings-screen');
+const menuScreens = [titleScreen, libraryScreen, tutorialScreen, settingsScreen];
 const gameScreen = document.getElementById('game-screen');
 const resultsScreen = document.getElementById('results-screen');
 const finaleScreen = document.getElementById('finale-screen');
@@ -96,12 +131,24 @@ const pauseActions = document.getElementById('pause-actions');
 const resumeCountdown = document.getElementById('resume-countdown');
 const pauseError = document.getElementById('pause-error');
 const startBtn = document.getElementById('start-btn');
+const recordStage = document.getElementById('record-stage');
+const recordDisc = document.getElementById('record-disc');
+const titleEraNumber = document.getElementById('title-era-number');
+const titleEraPrimary = document.getElementById('title-era-primary');
+const titleEraSecondary = document.getElementById('title-era-secondary');
+const titleEraTagline = document.getElementById('title-era-tagline');
+const sleeveEraName = document.getElementById('sleeve-era-name');
+const autoCycleSetting = document.getElementById('setting-auto-cycle');
+const reducedMotionSetting = document.getElementById('setting-reduced-motion');
 const playAgainBtn = document.getElementById('play-again-btn');
 const pauseBtn = document.getElementById('pause-btn');
 const resumeBtn = document.getElementById('resume-btn');
 const quitBtn = document.getElementById('quit-btn');
 const endedMenuBtn = document.getElementById('ended-menu-btn');
 const difficultyBtns = document.querySelectorAll('.difficulty-btn');
+const trackCards = document.querySelectorAll('.track-card');
+let selectedSongId = 'static-hearts';
+let titleEraIndex = 0;
 let endedScreenTimeout = null;
 let finaleScreenTimeout = null;
 
@@ -112,12 +159,54 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 function setupEventListeners() {
+    applyTitleEra(titleEraIndex);
+    setInterval(() => {
+        if (
+            titleScreen.classList.contains('active') &&
+            gameState.titleThemeAuto
+        ) {
+            titleEraIndex = (titleEraIndex + 1) % TITLE_ERAS.length;
+            applyTitleEra(titleEraIndex);
+        }
+    }, 5000);
+
+    document.querySelectorAll('[data-screen]').forEach(button => {
+        button.addEventListener('click', () => {
+            showMenuScreen(button.dataset.screen);
+        });
+    });
+
+    recordDisc.addEventListener('click', () => {
+        const isOpen = recordStage.classList.toggle('is-open');
+        recordDisc.setAttribute('aria-expanded', String(isOpen));
+    });
+
+    recordStage.addEventListener('pointerenter', updateRecordDisclosure);
+    recordStage.addEventListener('pointerleave', updateRecordDisclosure);
+    recordStage.addEventListener('focusin', updateRecordDisclosure);
+    recordStage.addEventListener('focusout', updateRecordDisclosure);
+
+    autoCycleSetting.addEventListener('change', () => {
+        gameState.titleThemeAuto = autoCycleSetting.checked;
+    });
+    reducedMotionSetting.addEventListener('change', () => {
+        document.body.classList.toggle('reduce-motion', reducedMotionSetting.checked);
+    });
+
+    trackCards.forEach(card => {
+        card.addEventListener('click', () => {
+            trackCards.forEach(track => track.classList.remove('active'));
+            card.classList.add('active');
+            selectedSongId = card.dataset.songId;
+        });
+    });
+
     // Difficulty selection
     difficultyBtns.forEach(btn => {
         btn.addEventListener('click', (e) => {
             difficultyBtns.forEach(b => b.classList.remove('active'));
-            e.target.classList.add('active');
-            gameState.difficulty = e.target.dataset.difficulty;
+            e.currentTarget.classList.add('active');
+            gameState.difficulty = e.currentTarget.dataset.difficulty;
         });
     });
 
@@ -144,13 +233,49 @@ function setupEventListeners() {
     });
 }
 
+function applyTitleEra(index) {
+    const era = TITLE_ERAS[index];
+    titleScreen.dataset.era = era.id;
+    titleEraNumber.textContent = `${String(index + 1).padStart(2, '0')} / 04`;
+    titleEraPrimary.textContent = era.primary;
+    titleEraSecondary.textContent = era.secondary;
+    titleEraTagline.textContent = era.tagline;
+    sleeveEraName.textContent = era.sleeve;
+}
+
+function updateRecordDisclosure() {
+    const isOpen = recordStage.classList.contains('is-open') ||
+        recordStage.matches(':hover') ||
+        recordStage.matches(':focus-within');
+    recordDisc.setAttribute('aria-expanded', String(isOpen));
+}
+
+function showMenuScreen(screenId) {
+    const target = menuScreens.find(screen => screen.id === screenId);
+    if (!target) return;
+
+    menuScreens.forEach(screen => screen.classList.toggle('active', screen === target));
+    if (target === titleScreen) {
+        recordStage.classList.remove('is-open');
+        recordDisc.setAttribute('aria-expanded', 'false');
+    }
+
+    const firstControl = target === titleScreen
+        ? target.querySelector('.title-layout')
+        : target.querySelector('button');
+    if (firstControl) firstControl.focus();
+}
+
 async function startGame() {
     try {
         // Create new game session
         const response = await fetch('/api/game/create', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ difficulty: gameState.difficulty })
+            body: JSON.stringify({
+                difficulty: gameState.difficulty,
+                song_id: selectedSongId,
+            })
         });
 
         const data = await response.json();
@@ -201,7 +326,7 @@ async function startGame() {
         finaleScreenTimeout = null;
 
         // Switch to game screen
-        menuScreen.classList.remove('active');
+        libraryScreen.classList.remove('active');
         gameScreen.classList.add('active');
         updateGameUI();
     } catch (error) {
@@ -364,7 +489,7 @@ function returnToMenu() {
     resultsScreen.classList.remove('active');
     finaleScreen.classList.remove('active');
     endedScreen.classList.remove('active');
-    menuScreen.classList.add('active');
+    showMenuScreen('title-screen');
 }
 
 function handleKeyPress(e) {
