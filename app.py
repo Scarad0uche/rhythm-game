@@ -22,7 +22,8 @@ GAME_START_COUNTDOWN = 5.0
 # Time it takes a note to travel from the top of the lanes to the hit zone.
 # At 120 BPM this is four beats.
 INITIAL_NOTE_LEAD_BEATS = 4
-HOLD_POINTS_PER_BEAT = 50
+HOLD_TICK_BEATS = 1 / 8
+HOLD_POINTS_PER_TICK = 6
 
 
 def _hold_note_end_beats(notes, difficulty):
@@ -40,41 +41,71 @@ def _hold_note_end_beats(notes, difficulty):
     return hold_ends
 
 
-def _accrue_hold_points(game_state, hold, current_beat):
-    completed_beats = max(0, min(current_beat, hold['end_beat']) - hold['start_beat'])
-    total_points = int(completed_beats * HOLD_POINTS_PER_BEAT)
-    points = max(0, total_points - hold['earned_points'])
-    hold['earned_points'] = total_points
-    game_state.score += points
+def _hold_waypoints(lane, start_beat, end_beat):
+    center = lane + 0.5
+    midpoint = (start_beat + end_beat) / 2
+    return [
+        {'time': start_beat, 'x': center, 'width': 0.46},
+        {'time': midpoint, 'x': center + 0.045, 'width': 0.52},
+        {'time': end_beat, 'x': center, 'width': 0.46},
+    ]
 
 
-def _finish_hold(game_state, hold, current_beat, automatic=False):
-    _accrue_hold_points(game_state, hold, current_beat)
-    note = game_state.beatmap.notes[hold['note_id']]
-    timing_diff = abs(hold['end_beat'] - current_beat)
+def _judgment_for_timing(diff):
+    if diff < 0.1:
+        return JudgmentType.PERFECT
+    if diff < 0.2:
+        return JudgmentType.GOOD
+    if diff < 0.3:
+        return JudgmentType.BAD
+    return JudgmentType.MISS
 
-    if automatic or timing_diff >= 0.3:
-        judgment = JudgmentType.MISS
+
+def _apply_judgment(game_state, judgment):
+    if judgment == JudgmentType.MISS:
         game_state.miss_count += 1
         game_state.combo = 0
-    elif timing_diff < 0.1:
-        judgment = JudgmentType.PERFECT
-    elif timing_diff < 0.2:
-        judgment = JudgmentType.GOOD
+        return
+
+    game_state.score += judgment.value
+    if judgment == JudgmentType.PERFECT:
+        game_state.perfect_count += 1
+    elif judgment == JudgmentType.GOOD:
+        game_state.good_count += 1
     else:
-        judgment = JudgmentType.BAD
+        game_state.bad_count += 1
+    game_state.combo += 1
+    game_state.max_combo = max(game_state.max_combo, game_state.combo)
 
-    if judgment != JudgmentType.MISS:
-        game_state.score += judgment.value
-        if judgment == JudgmentType.PERFECT:
+
+def _process_hold_ticks(game_state, hold, current_beat):
+    hits = 0
+    misses = 0
+    while (
+        hold['next_tick_beat'] < hold['end_beat']
+        and hold['next_tick_beat'] <= current_beat
+    ):
+        if hold['pressed']:
+            game_state.score += HOLD_POINTS_PER_TICK
             game_state.perfect_count += 1
-        elif judgment == JudgmentType.GOOD:
-            game_state.good_count += 1
+            game_state.combo += 1
+            game_state.max_combo = max(game_state.max_combo, game_state.combo)
+            hits += 1
         else:
-            game_state.bad_count += 1
-        game_state.combo += 1
-        game_state.max_combo = max(game_state.max_combo, game_state.combo)
+            game_state.miss_count += 1
+            game_state.combo = 0
+            misses += 1
+        hold['next_tick_beat'] += HOLD_TICK_BEATS
+    return hits, misses
 
+
+def _finish_hold(game_state, hold, current_beat):
+    note = game_state.beatmap.notes[hold['note_id']]
+    timing_diff = abs(hold['end_beat'] - current_beat)
+    judgment = _judgment_for_timing(timing_diff)
+    _apply_judgment(game_state, judgment)
+
+    note.is_hit = True
     note.judgment = judgment
     game_state.judgment_text = judgment.name
     game_state.judgment_timer = 0.3
@@ -139,8 +170,14 @@ def create_game():
             'id': note_id,
         }
         if note_id in hold_end_beats:
+            hold_end_beat = hold_end_beats[note_id] + INITIAL_NOTE_LEAD_BEATS
             serialized_note['hold_end_beat'] = (
-                hold_end_beats[note_id] + INITIAL_NOTE_LEAD_BEATS
+                hold_end_beat
+            )
+            serialized_note['hold_waypoints'] = _hold_waypoints(
+                note.lane,
+                note.beat,
+                hold_end_beat,
             )
         notes.append(serialized_note)
     
@@ -193,6 +230,17 @@ def handle_hit(session_id):
     # Temporarily set current beat for hit detection
     game_state.current_beat = current_beat
 
+    if lane in session_data['active_holds']:
+        hold = session_data['active_holds'][lane]
+        hold['pressed'] = True
+        return jsonify({
+            'score': game_state.score,
+            'combo': game_state.combo,
+            'hit_note_id': None,
+            'hold_in_progress': True,
+            'hold_started': False,
+        })
+
     hit_note_id = None
     best_note = None
     best_note_id = None
@@ -206,26 +254,22 @@ def handle_hit(session_id):
             best_note_id = note_id
             best_diff = diff
 
-    if lane in session_data['active_holds']:
-        return jsonify({
-            'score': game_state.score,
-            'combo': game_state.combo,
-            'hit_note_id': None,
-            'hold_in_progress': True,
-            'hold_started': False,
-        })
-
     hold_end_beat = session_data['hold_end_beats'].get(best_note_id)
     hold_started = best_note is not None and hold_end_beat is not None
     if hold_started:
-        best_note.is_hit = True
+        judgment = _judgment_for_timing(best_diff)
+        _apply_judgment(game_state, judgment)
         game_state.lane_press_time[lane] = 0.1
+        end_beat = hold_end_beat + INITIAL_NOTE_LEAD_BEATS
         session_data['active_holds'][lane] = {
             'lane': lane,
             'note_id': best_note_id,
-            'start_beat': current_beat,
-            'end_beat': hold_end_beat + INITIAL_NOTE_LEAD_BEATS,
-            'earned_points': 0,
+            'start_beat': best_note.beat,
+            'end_beat': end_beat,
+            'next_tick_beat': (math.floor(best_note.beat / HOLD_TICK_BEATS) + 1)
+            * HOLD_TICK_BEATS,
+            'pressed': True,
+            'waypoints': _hold_waypoints(lane, best_note.beat, end_beat),
         }
         hit_note_id = best_note_id
     else:
@@ -237,13 +281,16 @@ def handle_hit(session_id):
         'score': game_state.score,
         'combo': game_state.combo,
         'judgment': (
-            None if hold_started else
+            judgment.name if hold_started else
             game_state.judgment_text if hit_note_id is not None else None
         ),
         'hit_note_id': hit_note_id,
         'hold_started': hold_started,
         'hold_end_beat': (
-            hold_end_beat + INITIAL_NOTE_LEAD_BEATS if hold_started else None
+            end_beat if hold_started else None
+        ),
+        'hold_waypoints': (
+            session_data['active_holds'][lane]['waypoints'] if hold_started else None
         ),
         'in_countdown': False,
     })
@@ -270,17 +317,25 @@ def release_hold(session_id):
         return jsonify({'error': 'Invalid current beat'}), 400
 
     session_data = game_sessions[session_id]
-    hold = session_data['active_holds'].pop(lane, None)
+    hold = session_data['active_holds'].get(lane)
     if hold is None:
         return jsonify({'error': 'No active hold in this lane'}), 404
 
     game_state = session_data['state']
-    completed_hold = _finish_hold(game_state, hold, current_beat)
+    tick_hits, tick_misses = _process_hold_ticks(game_state, hold, current_beat)
+    hold['pressed'] = False
+    completed_hold = None
+    if current_beat >= hold['end_beat'] - 0.3:
+        completed_hold = _finish_hold(game_state, hold, current_beat)
+        del session_data['active_holds'][lane]
     return jsonify({
         'score': game_state.score,
         'combo': game_state.combo,
         'max_combo': game_state.max_combo,
         'completed_hold': completed_hold,
+        'hold_active': lane in session_data['active_holds'],
+        'hold_tick_hits': tick_hits,
+        'hold_tick_misses': tick_misses,
     })
 
 
@@ -302,22 +357,37 @@ def update_game(session_id):
     dt = data.get('dt', 0.016)  # Delta time in seconds
     
     # Only update game state after countdown finishes
+    active_hold_note_ids = {
+        hold['note_id'] for hold in session_data['active_holds'].values()
+    }
     unplayed_before_update = {
         note_id for note_id, note in enumerate(game_state.beatmap.notes)
-        if not note.is_hit
+        if not note.is_hit and note_id not in active_hold_note_ids
     }
     if not in_countdown:
+        for note_id in active_hold_note_ids:
+            game_state.beatmap.notes[note_id].is_hit = True
         game_state.update(dt)
+        for note_id in active_hold_note_ids:
+            game_state.beatmap.notes[note_id].is_hit = False
     completed_holds = []
+    hold_tick_hits = 0
+    hold_tick_misses = 0
     if not in_countdown:
         for lane, hold in list(session_data['active_holds'].items()):
-            if game_state.current_beat > hold['end_beat'] + 0.3:
+            tick_hits, tick_misses = _process_hold_ticks(
+                game_state,
+                hold,
+                game_state.current_beat,
+            )
+            hold_tick_hits += tick_hits
+            hold_tick_misses += tick_misses
+
+            if game_state.current_beat >= hold['end_beat'] + 0.3:
                 completed_holds.append(
-                    _finish_hold(game_state, hold, game_state.current_beat, automatic=True)
+                    _finish_hold(game_state, hold, game_state.current_beat)
                 )
                 del session_data['active_holds'][lane]
-            else:
-                _accrue_hold_points(game_state, hold, game_state.current_beat)
     missed_note_ids = [
         note_id for note_id in unplayed_before_update
         if game_state.beatmap.notes[note_id].judgment == JudgmentType.MISS
@@ -329,6 +399,8 @@ def update_game(session_id):
         'game_over': game_state.game_over and not session_data['active_holds'],
         'missed_note_ids': missed_note_ids,
         'completed_holds': completed_holds,
+        'hold_tick_hits': hold_tick_hits,
+        'hold_tick_misses': hold_tick_misses,
         'in_countdown': in_countdown,
         'countdown_remaining': max(0, GAME_START_COUNTDOWN - elapsed),
     })

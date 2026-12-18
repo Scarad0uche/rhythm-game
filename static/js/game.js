@@ -159,7 +159,10 @@ function handleKeyPress(e) {
 
     if (laneIndex !== -1) {
         e.preventDefault();
-        if (gameState.activeHolds.has(laneIndex)) return;
+        if (gameState.activeHolds.has(laneIndex)) {
+            resumeHold(laneIndex);
+            return;
+        }
         gameState.lanePressTime[laneIndex] = 0.1;
         handleNoteHit(laneIndex);
     }
@@ -170,6 +173,26 @@ function handleKeyRelease(e) {
     if (laneIndex !== -1 && gameState.activeHolds.has(laneIndex)) {
         e.preventDefault();
         releaseHold(laneIndex);
+    }
+}
+
+async function resumeHold(lane) {
+    try {
+        const response = await fetch(`/api/game/${gameState.sessionId}/hit`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                lane,
+                current_beat: gameState.currentBeat,
+            })
+        });
+        if (!response.ok) throw new Error(`Hold press failed: ${response.status}`);
+        const data = await response.json();
+        gameState.score = data.score;
+        gameState.combo = data.combo;
+        updateGameUI();
+    } catch (error) {
+        console.error('Error resuming hold note:', error);
     }
 }
 
@@ -203,13 +226,18 @@ async function handleNoteHit(lane) {
             gameState.hitNotes.delete(targetNote.id);
         }
         if (data.hit_note_id !== null) {
-            gameState.hitNotes.add(data.hit_note_id);
             if (data.hold_started) {
+                gameState.hitNotes.add(data.hit_note_id);
                 gameState.activeHolds.set(lane, {
+                    lane,
                     noteId: data.hit_note_id,
                     endBeat: data.hold_end_beat,
+                    waypoints: data.hold_waypoints,
                 });
+                recordNoteJudgment(data.hit_note_id, data.judgment);
+                updateJudgmentCount(data.judgment);
             } else {
+                gameState.hitNotes.add(data.hit_note_id);
                 recordNoteJudgment(data.hit_note_id, data.judgment);
                 updateJudgmentCount(data.judgment);
             }
@@ -236,12 +264,15 @@ async function releaseHold(lane) {
         if (!response.ok) throw new Error(`Hold release failed: ${response.status}`);
 
         const data = await response.json();
-        gameState.activeHolds.delete(lane);
         gameState.score = data.score;
         gameState.combo = data.combo;
         gameState.maxCombo = Math.max(gameState.maxCombo, data.max_combo);
+        gameState.perfectCount += data.hold_tick_hits;
+        gameState.missCount += data.hold_tick_misses;
         const completedHold = data.completed_hold;
         if (completedHold) {
+            gameState.activeHolds.delete(lane);
+            gameState.hitNotes.add(completedHold.note_id);
             updateJudgmentCount(completedHold.judgment);
             recordNoteJudgment(completedHold.note_id, completedHold.judgment);
         }
@@ -278,8 +309,11 @@ async function updateGameState(dt) {
             updateJudgmentCount('MISS');
             recordNoteJudgment(noteId, 'MISS');
         }
+        gameState.perfectCount += data.hold_tick_hits;
+        gameState.missCount += data.hold_tick_misses;
         for (const hold of data.completed_holds) {
             gameState.activeHolds.delete(hold.lane);
+            gameState.hitNotes.add(hold.note_id);
             updateJudgmentCount(hold.judgment);
             recordNoteJudgment(hold.note_id, hold.judgment);
         }
@@ -430,7 +464,12 @@ function renderGame() {
                 drawNote(note);
             }
             for (const hold of gameState.activeHolds.values()) {
-                drawHoldTrail(hold.lane, gameState.currentBeat, hold.endBeat);
+                drawHoldTrail(
+                    hold.waypoints,
+                    gameState.currentBeat,
+                    hold.endBeat,
+                    true,
+                );
             }
         }
 
@@ -1134,7 +1173,7 @@ function drawNote(note) {
     const holdEndBeat = note.hold_end_beat ?? note.end_beat ??
         (note.hold_duration ? note.beat + note.hold_duration : null);
     if (holdEndBeat && holdEndBeat > note.beat) {
-        drawHoldTrail(note.lane, note.beat, holdEndBeat);
+        drawHoldTrail(note.hold_waypoints, note.beat, holdEndBeat);
     }
 
     const bounds = laneBoundsAt(note.lane, head.y);
@@ -1162,25 +1201,65 @@ function drawNote(note) {
     ctx.stroke();
 }
 
-function drawHoldTrail(lane, startBeat, endBeat) {
-    const start = projectBeat(startBeat);
-    const end = projectBeat(endBeat);
-    const nearY = Math.max(LANE_TOP_Y, Math.min(HIT_ZONE_Y, start.y));
-    const farY = Math.max(LANE_TOP_Y, Math.min(HIT_ZONE_Y, end.y));
-    if (nearY <= farY || start.y < LANE_TOP_Y && end.y < LANE_TOP_Y ||
-        start.y > HIT_ZONE_Y && end.y > HIT_ZONE_Y) return;
+function interpolateHoldWaypoint(waypoints, time) {
+    let segment = 0;
+    while (
+        segment < waypoints.length - 2 &&
+        time > waypoints[segment + 1].time
+    ) {
+        segment++;
+    }
 
-    const nearBounds = laneBoundsAt(lane, nearY);
-    const farBounds = laneBoundsAt(lane, farY);
-    const nearWidth = nearBounds.width * 0.42;
-    const farWidth = farBounds.width * 0.42;
-    const nearCenter = (nearBounds.left + nearBounds.right) / 2;
-    const farCenter = (farBounds.left + farBounds.right) / 2;
+    const p0 = waypoints[Math.max(0, segment - 1)];
+    const p1 = waypoints[segment];
+    const p2 = waypoints[segment + 1];
+    const p3 = waypoints[Math.min(waypoints.length - 1, segment + 2)];
+    const span = p2.time - p1.time || 1;
+    const t = Math.max(0, Math.min(1, (time - p1.time) / span));
+    const interpolate = key => 0.5 * (
+        2 * p1[key] +
+        (-p0[key] + p2[key]) * t +
+        (2 * p0[key] - 5 * p1[key] + 4 * p2[key] - p3[key]) * t ** 2 +
+        (-p0[key] + 3 * p1[key] - 3 * p2[key] + p3[key]) * t ** 3
+    );
+
+    return {
+        time,
+        x: interpolate('x'),
+        width: Math.max(0.1, interpolate('width')),
+    };
+}
+
+function drawHoldTrail(waypoints, startBeat, endBeat, isActive = false) {
+    if (!waypoints || waypoints.length < 2) return;
+
+    const visibleStart = Math.max(startBeat, gameState.currentBeat);
+    const visibleEnd = Math.min(endBeat, gameState.currentBeat + NOTE_LEAD_BEATS);
+    if (visibleStart >= visibleEnd) return;
+
+    const sampleCount = Math.max(8, Math.ceil((visibleEnd - visibleStart) * 16));
+    const leftEdge = [];
+    const rightEdge = [];
+    for (let i = 0; i <= sampleCount; i++) {
+        const time = visibleStart + (visibleEnd - visibleStart) * i / sampleCount;
+        const point = interpolateHoldWaypoint(waypoints, time);
+        const y = projectBeat(time).y;
+        const laneWidth = laneWidthAt(y) / LANE_COUNT;
+        const x = (SCREEN_WIDTH - laneWidthAt(y)) / 2 +
+            point.x / LANE_COUNT * laneWidthAt(y);
+        const halfWidth = point.width * laneWidth / 2;
+        leftEdge.push([x - halfWidth, y]);
+        rightEdge.push([x + halfWidth, y]);
+    }
+
     ctx.beginPath();
-    ctx.moveTo(farCenter - farWidth / 2, farY);
-    ctx.lineTo(farCenter + farWidth / 2, farY);
-    ctx.lineTo(nearCenter + nearWidth / 2, nearY);
-    ctx.lineTo(nearCenter - nearWidth / 2, nearY);
+    leftEdge.forEach(([x, y], index) => {
+        if (index === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+    });
+    for (let i = rightEdge.length - 1; i >= 0; i--) {
+        ctx.lineTo(rightEdge[i][0], rightEdge[i][1]);
+    }
     ctx.closePath();
     ctx.fillStyle = 'rgba(165, 31, 32, 0.42)';
     ctx.shadowColor = '#a51f20';
@@ -1190,6 +1269,41 @@ function drawHoldTrail(lane, startBeat, endBeat) {
     ctx.strokeStyle = 'rgba(245, 168, 168, 0.8)';
     ctx.lineWidth = 1;
     ctx.stroke();
+
+    if (isActive) {
+        const end = interpolateHoldWaypoint(waypoints, endBeat);
+        const endY = projectBeat(endBeat).y;
+        if (endY >= LANE_TOP_Y && endY <= HIT_ZONE_Y) {
+            const laneWidth = laneWidthAt(endY) / LANE_COUNT;
+            const endCenter = (SCREEN_WIDTH - laneWidthAt(endY)) / 2 +
+                end.x / LANE_COUNT * laneWidthAt(endY);
+            const markerWidth = end.width * laneWidth;
+            const pulse = 1 + Math.sin(performance.now() * 0.012) * 0.12;
+
+            ctx.save();
+            ctx.translate(endCenter, endY);
+            ctx.scale(pulse, pulse);
+            ctx.fillStyle = Math.abs(endBeat - gameState.currentBeat) < 0.3
+                ? 'rgba(255, 188, 188, 0.95)'
+                : 'rgba(165, 31, 32, 0.95)';
+            ctx.shadowColor = '#dc3434';
+            ctx.shadowBlur = 18;
+            ctx.beginPath();
+            ctx.moveTo(-markerWidth / 2, 0);
+            ctx.lineTo(markerWidth / 2, 0);
+            ctx.lineTo(markerWidth * 0.34, 15);
+            ctx.lineTo(-markerWidth * 0.34, 15);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+
+            ctx.fillStyle = 'rgba(216, 211, 200, 0.9)';
+            ctx.font = 'bold 10px Courier New';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'bottom';
+            ctx.fillText('RELEASE', endCenter, endY - 10);
+        }
+    }
 }
 
 function hexToRgb(hex) {
