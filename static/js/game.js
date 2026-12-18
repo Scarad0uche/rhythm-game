@@ -15,28 +15,36 @@ const TITLE_ERAS = [
         primary: '2000s',
         secondary: 'EMO',
         tagline: 'Black eyeliner. Loud guitars. Everything feels too much.',
-        sleeve: 'AFTER\nTHE\nSTATIC',
-    },
-    {
-        id: 'glam',
-        primary: 'GLAM',
-        secondary: 'METAL',
-        tagline: 'Big hair, bigger riffs, and a spotlight that never lets go.',
-        sleeve: 'CHROME\nAND\nFIRE',
-    },
-    {
-        id: 'kpop',
-        primary: 'K-POP',
-        secondary: 'IDOL',
-        tagline: 'Bright lights. Perfect timing. Your moment starts now.',
-        sleeve: 'STARLIGHT\nSIGNAL',
+        coverTitle: 'STATIC\nHEARTS',
+        coverCaption: '2004 · EMO MIXTAPE · SIDE A',
+        coverNote: 'FEEL EVERYTHING / PLAY IT LOUD',
     },
     {
         id: 'lolita',
         primary: 'SUGAR',
         secondary: 'REVERIE',
         tagline: 'Lace, ribbons, and a sweet little dream with a beat.',
-        sleeve: 'SUGAR\nREVERIE',
+        coverTitle: 'SUGAR\nREVERIE',
+        coverCaption: 'LOLITA POP · SIDE A',
+        coverNote: 'LACE / RIBBONS / DAYDREAMS',
+    },
+    {
+        id: 'glam',
+        primary: 'GLAM',
+        secondary: 'METAL',
+        tagline: 'Big hair, bigger riffs, and a spotlight that never lets go.',
+        coverTitle: 'CHROME\nANGEL',
+        coverCaption: 'GLAM METAL · SIDE A',
+        coverNote: 'LOUD RIFFS / BIG HAIR',
+    },
+    {
+        id: 'kpop',
+        primary: 'K-POP',
+        secondary: 'IDOL',
+        tagline: 'Bright lights. Perfect timing. Your moment starts now.',
+        coverTitle: 'STARLIGHT\nSIGNAL',
+        coverCaption: 'K-POP IDOL · SIDE A',
+        coverNote: 'YOUR MOMENT / ON REPEAT',
     },
 ];
 const LANE_COLORS = [
@@ -93,7 +101,7 @@ let gameState = {
     judgmentText: '',
     judgmentTimer: 0,
     resultsRequested: false,
-    titleThemeAuto: true,
+    titleThemeAuto: false,
     lanePressTime: [0, 0, 0, 0],
     inCountdown: false,
     countdownRemaining: 5,
@@ -134,10 +142,11 @@ const startBtn = document.getElementById('start-btn');
 const recordStage = document.getElementById('record-stage');
 const recordDisc = document.getElementById('record-disc');
 const titleEraNumber = document.getElementById('title-era-number');
-const titleEraPrimary = document.getElementById('title-era-primary');
-const titleEraSecondary = document.getElementById('title-era-secondary');
+const titleEraLabel = document.getElementById('title-era-label');
 const titleEraTagline = document.getElementById('title-era-tagline');
 const sleeveEraName = document.getElementById('sleeve-era-name');
+const sleeveEraCaption = document.getElementById('sleeve-era-caption');
+const sleeveEraNote = document.getElementById('sleeve-era-note');
 const autoCycleSetting = document.getElementById('setting-auto-cycle');
 const reducedMotionSetting = document.getElementById('setting-reduced-motion');
 const playAgainBtn = document.getElementById('play-again-btn');
@@ -147,6 +156,7 @@ const quitBtn = document.getElementById('quit-btn');
 const endedMenuBtn = document.getElementById('ended-menu-btn');
 const difficultyBtns = document.querySelectorAll('.difficulty-btn');
 const trackCards = document.querySelectorAll('.track-card');
+const themeButtons = document.querySelectorAll('.theme-button');
 let selectedSongId = 'static-hearts';
 let titleEraIndex = 0;
 let endedScreenTimeout = null;
@@ -186,6 +196,12 @@ function setupEventListeners() {
     recordStage.addEventListener('focusin', updateRecordDisclosure);
     recordStage.addEventListener('focusout', updateRecordDisclosure);
 
+    themeButtons.forEach(button => {
+        button.addEventListener('click', () => {
+            selectTheme(button.dataset.era);
+        });
+    });
+
     autoCycleSetting.addEventListener('change', () => {
         gameState.titleThemeAuto = autoCycleSetting.checked;
     });
@@ -195,9 +211,7 @@ function setupEventListeners() {
 
     trackCards.forEach(card => {
         card.addEventListener('click', () => {
-            trackCards.forEach(track => track.classList.remove('active'));
-            card.classList.add('active');
-            selectedSongId = card.dataset.songId;
+            selectTheme(card.dataset.era);
         });
     });
 
@@ -237,10 +251,25 @@ function applyTitleEra(index) {
     const era = TITLE_ERAS[index];
     titleScreen.dataset.era = era.id;
     titleEraNumber.textContent = `${String(index + 1).padStart(2, '0')} / 04`;
-    titleEraPrimary.textContent = era.primary;
-    titleEraSecondary.textContent = era.secondary;
+    titleEraLabel.textContent = `${era.primary} ${era.secondary} · SELECTED THEME`;
     titleEraTagline.textContent = era.tagline;
-    sleeveEraName.textContent = era.sleeve;
+    sleeveEraName.textContent = era.coverTitle;
+    sleeveEraCaption.textContent = era.coverCaption;
+    sleeveEraNote.textContent = era.coverNote;
+    themeButtons.forEach(button => {
+        button.setAttribute('aria-pressed', String(button.dataset.era === era.id));
+    });
+}
+
+function selectTheme(eraId) {
+    const eraIndex = TITLE_ERAS.findIndex(era => era.id === eraId);
+    const matchingTrack = Array.from(trackCards).find(card => card.dataset.era === eraId);
+    if (eraIndex === -1 || !matchingTrack) return;
+
+    trackCards.forEach(card => card.classList.toggle('active', card === matchingTrack));
+    selectedSongId = matchingTrack.dataset.songId;
+    titleEraIndex = eraIndex;
+    applyTitleEra(titleEraIndex);
 }
 
 function updateRecordDisclosure() {

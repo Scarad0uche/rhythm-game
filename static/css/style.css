@@ -4,6 +4,22 @@
     box-sizing: border-box;
 }
 
+@font-face {
+    font-family: "New Rocker";
+    src: url("../fonts/NewRocker-Regular.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: "UnifrakturCook";
+    src: url("../fonts/UnifrakturCook-Bold.ttf") format("truetype");
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+}
+
 :root {
     --ink: #090909;
     --paper: #d8d3c8;
@@ -43,13 +59,14 @@ body {
 }
 
 #title-screen {
-    --era-accent: #d94353;
-    --era-glow: rgba(215, 43, 74, .32);
-    --era-paper: #eee3e3;
+    --era-accent: #f22b48;
+    --era-glow: rgba(242, 25, 59, .34);
+    --era-paper: #f5ebeb;
     overflow: hidden;
     background:
         radial-gradient(ellipse at 78% 48%, var(--era-glow), transparent 34%),
-        linear-gradient(115deg, #09080b 0%, #171016 56%, #09090d 100%);
+        repeating-linear-gradient(4deg, transparent 0 5px, rgba(255,255,255,.012) 5px 6px),
+        linear-gradient(115deg, #08080a 0%, #171015 56%, #09090d 100%);
     transition: background .8s ease;
 }
 
@@ -76,8 +93,16 @@ body {
     --era-glow: rgba(239, 146, 183, .32);
     --era-paper: #fff0f3;
     background:
-        radial-gradient(ellipse at 78% 48%, var(--era-glow), transparent 38%),
+        linear-gradient(90deg, rgba(17,7,17,.78) 0%, rgba(17,7,17,.60) 42%, rgba(17,7,17,.42) 100%),
+        url("../images/lolita-myspace-wall.jpg") center / cover no-repeat,
         linear-gradient(115deg, #170c16 0%, #291622 56%, #100c18 100%);
+}
+
+#title-screen[data-era="emo"] {
+    background:
+        linear-gradient(90deg, rgba(7,6,9,.78) 0%, rgba(7,6,9,.62) 42%, rgba(7,6,9,.48) 100%),
+        url("../images/emo-myspace-wall.jpg") center / cover no-repeat,
+        linear-gradient(115deg, #08080a 0%, #171015 56%, #09090d 100%);
 }
 
 .title-layout {
@@ -90,6 +115,7 @@ body {
     height: 100%;
     min-height: 600px;
     padding: clamp(28px, 6vw, 88px);
+    transform: translateY(-6px);
 }
 
 .title-copy {
@@ -110,11 +136,15 @@ body {
 }
 
 .title-overline {
-    margin-top: clamp(50px, 10vh, 105px);
-    color: rgba(255,255,255,.52);
-    font-family: Georgia, serif;
-    font-size: clamp(14px, 1.5vw, 19px);
-    font-style: italic;
+    display: inline-block;
+    margin-top: clamp(30px, 7vh, 66px);
+    padding: 7px 10px 6px;
+    border-left: 3px solid var(--era-accent);
+    color: var(--era-paper);
+    background: rgba(255,255,255,.055);
+    font: bold 9px "Courier New", monospace;
+    letter-spacing: .2em;
+    transform: rotate(-1deg);
 }
 
 .title-copy h1 {
@@ -134,6 +164,75 @@ body {
     -webkit-text-stroke: 1px var(--era-accent);
 }
 
+.title-copy h1.game-logo {
+    display: grid;
+    justify-items: start;
+    margin: 24px 0 25px;
+    font-size: clamp(82px, 11vw, 154px);
+    line-height: .68;
+    letter-spacing: -.055em;
+    text-shadow: 6px 6px 0 rgba(0,0,0,.58), 10px 10px 0 var(--era-glow);
+    text-transform: uppercase;
+    transform: rotate(-2deg);
+}
+
+.game-logo span {
+    display: block;
+}
+
+.game-logo .logo-shine {
+    color: var(--era-paper);
+    -webkit-text-stroke: 0;
+}
+
+.game-logo .logo-or {
+    margin: .23em 0 .2em .52em;
+    color: var(--era-accent);
+    font-size: .28em;
+    font-style: italic;
+    letter-spacing: .38em;
+    line-height: .8;
+    -webkit-text-stroke: 0;
+}
+
+.game-logo .logo-die {
+    color: transparent;
+    -webkit-text-stroke: 1px var(--era-accent);
+    text-shadow: 3px 3px 0 rgba(242,25,59,.18);
+}
+
+#title-screen[data-era="emo"] .game-logo {
+    font-family: "New Rocker", Impact, "Arial Black", sans-serif;
+    font-size: clamp(74px, 9.5vw, 130px);
+    line-height: .8;
+    letter-spacing: -.075em;
+    text-shadow: 4px 5px 0 rgba(0,0,0,.7), 8px 8px 0 var(--era-glow);
+    transform: rotate(-3deg);
+}
+
+#title-screen[data-era="lolita"] .game-logo {
+    font-family: "UnifrakturCook", Georgia, serif;
+    font-size: clamp(72px, 10.5vw, 124px);
+    font-weight: 700;
+    line-height: .9;
+    letter-spacing: -.025em;
+    text-shadow: 3px 4px 0 rgba(0,0,0,.72), 8px 8px 0 var(--era-glow);
+    text-transform: none;
+    transform: rotate(-1deg);
+}
+
+#title-screen[data-era="lolita"] .game-logo .logo-or {
+    margin: .08em 0 .1em .45em;
+    font-size: .3em;
+    letter-spacing: .18em;
+}
+
+#title-screen[data-era="lolita"] .game-logo .logo-die {
+    color: var(--era-paper);
+    -webkit-text-stroke: .5px var(--era-accent);
+    text-shadow: 3px 3px 0 rgba(0,0,0,.55);
+}
+
 .title-tagline {
     max-width: 360px;
     color: rgba(239,231,231,.7);
@@ -144,12 +243,70 @@ body {
 }
 
 .title-hint {
-    margin-top: clamp(48px, 10vh, 100px);
+    margin-top: clamp(28px, 5vh, 54px);
     color: var(--era-accent);
     font-size: 9px;
     font-weight: bold;
     letter-spacing: .22em;
     animation: hintPulse 2.2s ease-in-out infinite;
+}
+
+.theme-picker {
+    position: absolute;
+    z-index: 5;
+    bottom: clamp(16px, 3vh, 32px);
+    left: clamp(20px, 6vw, 88px);
+    display: grid;
+    gap: 7px;
+}
+
+.theme-picker-label {
+    color: rgba(245,235,235,.42);
+    font: bold 8px "Courier New", monospace;
+    letter-spacing: .2em;
+}
+
+.theme-picker-options {
+    display: flex;
+    gap: 6px;
+}
+
+.theme-button {
+    --theme-color: #eee;
+    display: grid;
+    width: clamp(42px, 3.8vw, 52px);
+    height: 30px;
+    place-items: center;
+    padding: 0 5px;
+    border: 1px solid rgba(255,255,255,.24);
+    color: rgba(255,255,255,.54);
+    background: rgba(8,7,10,.56);
+    cursor: pointer;
+    font: bold 8px "Courier New", monospace;
+    letter-spacing: .06em;
+    transition: border-width .15s ease, border-color .15s ease, color .15s ease, background .15s ease;
+}
+
+.theme-button[data-era="emo"] { --theme-color: #f22b48; }
+.theme-button[data-era="glam"] { --theme-color: #f3c45f; }
+.theme-button[data-era="kpop"] { --theme-color: #ff6bc9; }
+.theme-button[data-era="lolita"] { --theme-color: #f59cb6; }
+
+.theme-button[aria-pressed="true"] {
+    border: 2px solid var(--theme-color);
+    color: rgba(255,255,255,.88);
+    background: rgba(255,255,255,.06);
+}
+
+.theme-button:hover,
+.theme-button:focus-visible {
+    border-color: var(--theme-color);
+    color: #fff;
+}
+
+.theme-button:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 3px;
 }
 
 .record-stage {
@@ -169,7 +326,7 @@ body {
     padding: 14px;
     transform: translateY(-50%) rotate(2deg);
     background: #e8dfd3;
-    box-shadow: 22px 30px 70px rgba(0,0,0,.62);
+    box-shadow: 22px 30px 70px rgba(0,0,0,.72);
 }
 
 .sleeve-art {
@@ -180,56 +337,69 @@ body {
     flex-direction: column;
     justify-content: space-between;
     overflow: hidden;
-    padding: 9%;
+    padding: 8%;
+    border: 1px solid rgba(255,255,255,.74);
     color: var(--era-paper);
     background:
-        linear-gradient(145deg, transparent 40%, rgba(0,0,0,.38)),
-        radial-gradient(circle at 72% 25%, var(--era-glow), transparent 38%),
+        linear-gradient(180deg, rgba(0,0,0,.04) 20%, rgba(0,0,0,.7) 100%),
+        radial-gradient(circle at 75% 25%, var(--era-glow), transparent 40%),
         linear-gradient(145deg, #30101a, #111018 76%);
-    transition: background .8s ease;
 }
 
-#title-screen[data-era="glam"] .sleeve-art {
+#title-screen[data-era="emo"] .sleeve-art {
     background:
-        linear-gradient(145deg, transparent 40%, rgba(0,0,0,.38)),
-        radial-gradient(circle at 72% 25%, var(--era-glow), transparent 38%),
-        linear-gradient(145deg, #7d3321, #23101c 76%);
-}
-
-#title-screen[data-era="kpop"] .sleeve-art {
-    background:
-        linear-gradient(145deg, transparent 40%, rgba(0,0,0,.3)),
-        radial-gradient(circle at 72% 25%, var(--era-glow), transparent 38%),
-        linear-gradient(145deg, #542d8e, #132348 76%);
+        linear-gradient(180deg, rgba(0,0,0,.04) 20%, rgba(0,0,0,.7) 100%),
+        url("../images/shine-or-die-emo-cover.jpg") center / cover no-repeat;
 }
 
 #title-screen[data-era="lolita"] .sleeve-art {
     background:
-        linear-gradient(145deg, transparent 40%, rgba(0,0,0,.3)),
-        radial-gradient(circle at 72% 25%, var(--era-glow), transparent 38%),
-        linear-gradient(145deg, #7e3458, #281628 76%);
+        linear-gradient(180deg, rgba(20,7,17,.06) 10%, rgba(20,7,17,.67) 100%),
+        url("../images/shine-or-die-lolita-cover.jpg") center / cover no-repeat;
+}
+
+.sleeve-art::before {
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, transparent 0 3px, rgba(255,255,255,.035) 3px 4px);
+    content: "";
+    pointer-events: none;
 }
 
 .sleeve-mark {
     align-self: flex-end;
     color: var(--era-accent);
-    font: italic 900 clamp(60px, 12vw, 150px)/.8 Georgia, serif;
-    opacity: .8;
+    font: italic 900 clamp(34px, 5vw, 62px)/.8 Georgia, serif;
+    letter-spacing: -.12em;
+    text-shadow: 2px 3px 0 #14070c;
+    transform: rotate(8deg);
 }
 
 .sleeve-title {
     position: relative;
     z-index: 1;
-    font: normal clamp(30px, 4vw, 58px)/.84 Impact, "Arial Black", sans-serif;
-    letter-spacing: -.02em;
-    text-shadow: 4px 4px 0 rgba(0,0,0,.3);
+    margin-top: auto;
+    font: normal clamp(34px, 4.7vw, 62px)/.78 Impact, "Arial Black", sans-serif;
+    letter-spacing: -.025em;
+    text-shadow: 4px 4px 0 rgba(0,0,0,.72), -1px -1px 0 var(--era-accent);
     white-space: pre-line;
 }
 
-.sleeve-caption {
-    color: rgba(255,255,255,.72);
-    font-size: 8px;
-    letter-spacing: .16em;
+.sleeve-caption,
+.sleeve-note {
+    position: relative;
+    z-index: 1;
+    margin-top: 10px;
+    color: rgba(255,255,255,.88);
+    font: bold 7px "Courier New", monospace;
+    letter-spacing: .15em;
+}
+
+.sleeve-note {
+    align-self: flex-end;
+    margin-top: 5px;
+    color: var(--era-accent);
+    font-size: 6px;
 }
 
 .record-disc {
@@ -246,7 +416,7 @@ body {
     border-radius: 50%;
     background:
         radial-gradient(circle, #181818 0 7%, #252525 7.2% 8%, #0c0c0c 8.2% 20%, #282828 20.4% 20.8%, #101010 21% 30%, #292929 30.3% 30.8%, #111 31% 100%);
-    box-shadow: 12px 25px 42px rgba(0,0,0,.72), inset 0 0 0 1px rgba(255,255,255,.12);
+    box-shadow: 12px 25px 42px rgba(0,0,0,.82), inset 0 0 0 1px rgba(255,255,255,.12);
     cursor: pointer;
     transform: translate(22%, -50%);
     transition: transform .75s cubic-bezier(.2,.8,.2,1), box-shadow .6s ease;
@@ -292,6 +462,7 @@ body {
 
 .record-label-mark {
     font: italic 900 clamp(18px, 3vw, 38px)/.8 Georgia, serif;
+    letter-spacing: -.12em;
 }
 
 .record-label-name,
@@ -308,7 +479,7 @@ body {
 
 .title-options {
     position: absolute;
-    z-index: 4;
+    z-index: 6;
     top: 50%;
     left: -1%;
     display: grid;
@@ -379,6 +550,12 @@ body {
         pointer-events: auto;
         transform: translate(0, 15%);
     }
+}
+
+.record-disc:focus-visible,
+.title-options button:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 3px;
 }
 
 .text-button {
@@ -676,10 +853,6 @@ body {
     transition-duration: .01ms !important;
 }
 
-@keyframes recordSpin {
-    to { transform: rotate(360deg); }
-}
-
 @keyframes hintPulse {
     50% { opacity: .45; }
 }
@@ -694,9 +867,6 @@ body {
         font-size: clamp(68px, 9vw, 100px);
     }
 
-    .record-sleeve {
-        width: min(36vw, 420px);
-    }
 }
 
 .grain {
@@ -1354,11 +1524,12 @@ body {
         padding: 28px 24px 12px;
     }
     .title-copy { max-width: 100%; }
-    .title-overline { margin-top: 30px; }
+    .title-overline { margin-top: 22px; }
     .title-copy h1 { margin: 14px 0; font-size: clamp(58px, 13vw, 92px); }
+    .title-copy h1.game-logo { margin: 15px 0; font-size: clamp(58px, 10vw, 78px); }
     .title-tagline { max-width: 440px; font-size: 14px; }
     .title-hint { margin-top: 22px; font-size: 8px; }
-    .record-stage { height: min(45vh, 390px); min-height: 270px; }
+    .record-stage { height: min(40vh, 310px); min-height: 245px; }
     .record-sleeve { width: min(56vw, 340px); right: 3%; }
     .record-disc { width: min(54vw, 325px); left: 10%; }
     .title-options { left: 0; top: 50%; width: min(250px, 48%); gap: 6px; }
@@ -1395,7 +1566,7 @@ body {
 
 @media (max-width: 480px) {
     .title-layout { padding: 22px 18px 8px; }
-    .title-overline { margin-top: 20px; }
+    .title-overline { margin-top: 15px; }
     .title-copy h1 { font-size: clamp(52px, 15vw, 76px); }
     .title-tagline { max-width: 310px; font-size: 12px; }
     .title-hint { margin-top: 16px; letter-spacing: .14em; }
@@ -1404,6 +1575,7 @@ body {
     .record-disc { width: min(64vw, 280px); left: 4%; }
     .title-options { left: -2%; width: 48%; }
     .title-options button { grid-template-columns: 20px 1fr 14px; gap: 4px; min-height: 39px; font-size: 7px; letter-spacing: .04em; }
+    .title-options button { grid-template-columns: 14px minmax(0, 1fr) 10px; gap: 3px; min-height: 36px; font-size: 6px; }
     .library-content .band-mark { display: none; }
     .library-content .band-header { gap: 10px; }
     .library-content .band-header h1 { font-size: 36px; }
