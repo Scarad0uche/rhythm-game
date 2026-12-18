@@ -53,6 +53,7 @@
         <!-- Game Screen -->
         <div id="game-screen" class="screen">
             <canvas id="game-canvas" width="1200" height="800"></canvas>
+            <div id="mood-darkness" class="mood-darkness" aria-hidden="true"></div>
             
             <div class="game-ui">
                 <div class="ui-left">
@@ -72,6 +73,15 @@
                 <div class="ui-right">
                     <div class="stats">
                         <span id="perfect-count">0</span>/<span id="good-count">0</span>/<span id="bad-count">0</span>/<span id="miss-count">0</span>
+                    </div>
+                    <div class="hype-meter" role="meter" aria-label="Hype level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+                        <div class="hype-meter-heading">
+                            <span>HYPE / MOOD</span>
+                            <span id="hype-value">100%</span>
+                        </div>
+                        <div class="hype-track">
+                            <div id="hype-fill" class="hype-fill"></div>
+                        </div>
                     </div>
                 </div>
                 <button id="pause-btn" class="pause-button" type="button" aria-label="Pause game">
@@ -139,6 +149,17 @@
                 </div>
                 
                 <button id="play-again-btn" class="btn btn-primary">PLAY AGAIN</button>
+            </div>
+        </div>
+
+        <div id="finale-screen" class="screen">
+            <div class="grain"></div>
+            <div class="finale-content">
+                <p id="finale-eyebrow" class="eyebrow">final transmission</p>
+                <h1 id="finale-title">SHOW COMPLETE!</h1>
+                <p id="finale-message" class="finale-message">The band felt your energy.</p>
+                <canvas id="finale-canvas" width="1200" height="800" aria-label="The band reacting to your performance"></canvas>
+                <button id="finale-continue-btn" class="btn btn-primary" type="button">VIEW RESULTS</button>
             </div>
         </div>
 

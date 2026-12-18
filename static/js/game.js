@@ -6,6 +6,7 @@
 // Game constants
 const SCREEN_WIDTH = 1200;
 const SCREEN_HEIGHT = 800;
+const MAX_HYPE = 100;
 const LANE_COUNT = 4;
 const LANE_KEYS = ['d', 'f', 'j', 'k'];
 const LANE_COLORS = [
@@ -42,6 +43,7 @@ let gameState = {
     goodCount: 0,
     badCount: 0,
     missCount: 0,
+    hype: MAX_HYPE,
     playerMood: 'chill',
     playerMoodUntil: 0,
     gameOver: false,
@@ -67,7 +69,9 @@ let updatePending = false;
 
 // UI Elements
 const canvas = document.getElementById('game-canvas');
-const ctx = canvas.getContext('2d');
+let ctx = canvas.getContext('2d');
+const finaleCanvas = document.getElementById('finale-canvas');
+const finaleCtx = finaleCanvas.getContext('2d');
 const drummerImage = new Image();
 drummerImage.src = '/static/images/drummer-cutout.png';
 const bassistImage = new Image();
@@ -75,7 +79,15 @@ bassistImage.src = '/static/images/bassist-cutout.png';
 const menuScreen = document.getElementById('menu-screen');
 const gameScreen = document.getElementById('game-screen');
 const resultsScreen = document.getElementById('results-screen');
+const finaleScreen = document.getElementById('finale-screen');
 const endedScreen = document.getElementById('ended-screen');
+const finaleTitle = document.getElementById('finale-title');
+const finaleMessage = document.getElementById('finale-message');
+const finaleContinueBtn = document.getElementById('finale-continue-btn');
+const hypeMeter = document.querySelector('.hype-meter');
+const hypeFill = document.getElementById('hype-fill');
+const hypeValue = document.getElementById('hype-value');
+const moodDarkness = document.getElementById('mood-darkness');
 const pauseOverlay = document.getElementById('pause-overlay');
 const pauseActions = document.getElementById('pause-actions');
 const resumeCountdown = document.getElementById('resume-countdown');
@@ -88,6 +100,7 @@ const quitBtn = document.getElementById('quit-btn');
 const endedMenuBtn = document.getElementById('ended-menu-btn');
 const difficultyBtns = document.querySelectorAll('.difficulty-btn');
 let endedScreenTimeout = null;
+let finaleScreenTimeout = null;
 
 // Initialize
 document.addEventListener('DOMContentLoaded', () => {
@@ -114,6 +127,7 @@ function setupEventListeners() {
     resumeBtn.addEventListener('click', beginResumeCountdown);
     quitBtn.addEventListener('click', quitGame);
     endedMenuBtn.addEventListener('click', returnToMenu);
+    finaleContinueBtn.addEventListener('click', showScoreResults);
 
     // Keyboard input
     document.addEventListener('keydown', handleKeyPress);
@@ -165,6 +179,7 @@ async function startGame() {
         gameState.goodCount = 0;
         gameState.badCount = 0;
         gameState.missCount = 0;
+        gameState.hype = MAX_HYPE;
         gameState.playerMood = 'chill';
         gameState.playerMoodUntil = 0;
         gameState.gameOver = false;
@@ -177,10 +192,14 @@ async function startGame() {
         resumeBtn.disabled = false;
         quitBtn.disabled = false;
         endedScreen.classList.remove('active');
+        finaleScreen.classList.remove('active');
+        if (finaleScreenTimeout) clearTimeout(finaleScreenTimeout);
+        finaleScreenTimeout = null;
 
         // Switch to game screen
         menuScreen.classList.remove('active');
         gameScreen.classList.add('active');
+        updateGameUI();
     } catch (error) {
         console.error('Error starting game:', error);
     }
@@ -329,7 +348,9 @@ function quitGame() {
 
 function returnToMenu() {
     if (endedScreenTimeout) clearTimeout(endedScreenTimeout);
+    if (finaleScreenTimeout) clearTimeout(finaleScreenTimeout);
     endedScreenTimeout = null;
+    finaleScreenTimeout = null;
     gameState.isPlaying = false;
     gameState.isPaused = false;
     gameState.isResumeCountdown = false;
@@ -337,6 +358,7 @@ function returnToMenu() {
     pauseOverlay.classList.remove('active');
     pauseOverlay.classList.remove('countdown-active');
     resultsScreen.classList.remove('active');
+    finaleScreen.classList.remove('active');
     endedScreen.classList.remove('active');
     menuScreen.classList.add('active');
 }
@@ -467,8 +489,7 @@ async function releaseHold(lane) {
         gameState.score = data.score;
         gameState.combo = data.combo;
         gameState.maxCombo = Math.max(gameState.maxCombo, data.max_combo);
-        gameState.perfectCount += data.hold_tick_hits;
-        gameState.missCount += data.hold_tick_misses;
+        applyHoldTickJudgments(data.hold_tick_hits, data.hold_tick_misses);
         const completedHold = data.completed_hold;
         if (completedHold) {
             gameState.activeHolds.delete(lane);
@@ -487,6 +508,33 @@ function updateJudgmentCount(judgment) {
     else if (judgment === 'GOOD') gameState.goodCount++;
     else if (judgment === 'BAD') gameState.badCount++;
     else if (judgment === 'MISS') gameState.missCount++;
+
+    const hypeChange = {
+        PERFECT: 0.2,
+        GOOD: 0.1,
+        BAD: -8,
+        MISS: -15,
+    }[judgment] || 0;
+    adjustHype(hypeChange);
+}
+
+function applyHoldTickJudgments(hits, misses) {
+    gameState.perfectCount += hits;
+    gameState.missCount += misses;
+    adjustHype(hits * 0.05 - misses * 1.5);
+}
+
+function adjustHype(amount) {
+    gameState.hype = Math.max(0, Math.min(MAX_HYPE, gameState.hype + amount));
+    updateHypeUI();
+}
+
+function updateHypeUI() {
+    const hype = Math.round(gameState.hype);
+    hypeMeter.setAttribute('aria-valuenow', hype);
+    hypeFill.style.width = `${hype}%`;
+    hypeValue.textContent = `${hype}%`;
+    moodDarkness.style.opacity = `${0.62 * (1 - gameState.hype / MAX_HYPE)}`;
 }
 
 async function updateGameState(dt) {
@@ -517,8 +565,7 @@ function applyGameUpdate(data) {
         updateJudgmentCount('MISS');
         recordNoteJudgment(noteId, 'MISS');
     }
-    gameState.perfectCount += data.hold_tick_hits;
-    gameState.missCount += data.hold_tick_misses;
+    applyHoldTickJudgments(data.hold_tick_hits, data.hold_tick_misses);
     for (const hold of data.completed_holds) {
         gameState.activeHolds.delete(hold.lane);
         gameState.hitNotes.add(hold.note_id);
@@ -532,10 +579,20 @@ function applyGameUpdate(data) {
 async function showResults() {
     gameState.isPlaying = false;
     gameScreen.classList.remove('active');
-    resultsScreen.classList.add('active');
+    const showFailed = gameState.hype <= 0;
+    finaleScreen.classList.toggle('defeated', showFailed);
+    finaleTitle.textContent = showFailed ? 'SHOW ENDED...' : 'SHOW COMPLETE!';
+    finaleMessage.textContent = showFailed
+        ? 'The band gave everything they had. Keep practicing for the next show.'
+        : 'The band felt your energy. What a show!';
+    finaleScreen.classList.add('active');
+    drawFinaleBand(showFailed);
+    if (finaleScreenTimeout) clearTimeout(finaleScreenTimeout);
+    finaleScreenTimeout = setTimeout(showScoreResults, 3200);
 
     try {
         const response = await fetch(`/api/game/${gameState.sessionId}/results`);
+        if (!response.ok) throw new Error(`Results request failed: ${response.status}`);
         const results = await response.json();
 
         document.getElementById('final-score').textContent = results.score;
@@ -548,6 +605,13 @@ async function showResults() {
     } catch (error) {
         console.error('Error getting results:', error);
     }
+}
+
+function showScoreResults() {
+    if (finaleScreenTimeout) clearTimeout(finaleScreenTimeout);
+    finaleScreenTimeout = null;
+    finaleScreen.classList.remove('active');
+    resultsScreen.classList.add('active');
 }
 
 function recordNoteJudgment(noteId, judgment) {
@@ -572,7 +636,7 @@ function updateGameUI() {
     document.getElementById('good-count').textContent = gameState.goodCount;
     document.getElementById('bad-count').textContent = gameState.badCount;
     document.getElementById('miss-count').textContent = gameState.missCount;
-
+    updateHypeUI();
 }
 
 function gameLoop(now) {
@@ -836,6 +900,66 @@ function drawBandBackground() {
     drawBassPlayer(310, 510);
     drawDrummer(900, 452, 0.92);
     ctx.restore();
+}
+
+function drawFinaleBand(showFailed) {
+    const gameplayCtx = ctx;
+    ctx = finaleCtx;
+    try {
+        ctx.clearRect(0, 0, finaleCanvas.width, finaleCanvas.height);
+        ctx.fillStyle = showFailed ? '#160d10' : '#17101d';
+        ctx.fillRect(0, 0, finaleCanvas.width, finaleCanvas.height);
+
+        const spotlight = ctx.createRadialGradient(600, 390, 40, 600, 390, 560);
+        spotlight.addColorStop(0, showFailed ? 'rgba(125, 35, 38, .36)' : 'rgba(194, 109, 255, .36)');
+        spotlight.addColorStop(1, 'rgba(8, 8, 12, 0)');
+        ctx.fillStyle = spotlight;
+        ctx.fillRect(0, 0, finaleCanvas.width, finaleCanvas.height);
+
+        ctx.fillStyle = showFailed ? 'rgba(100, 26, 31, .12)' : 'rgba(172, 125, 209, .12)';
+        for (let x = 70; x < finaleCanvas.width; x += 150) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x + 95, 0);
+            ctx.lineTo(x + 250, 560);
+            ctx.lineTo(x + 110, 560);
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        ctx.fillStyle = showFailed ? '#0c0a0c' : '#0b0b10';
+        ctx.fillRect(0, 550, finaleCanvas.width, 250);
+        ctx.strokeStyle = showFailed ? 'rgba(165, 31, 32, .52)' : 'rgba(200, 156, 235, .52)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(0, 550);
+        ctx.lineTo(finaleCanvas.width, 550);
+        ctx.stroke();
+
+        drawBassRig(175, 468);
+        ctx.save();
+        ctx.filter = showFailed ? 'grayscale(.65) brightness(.72)' : 'saturate(1.2)';
+        ctx.save();
+        ctx.translate(310, 510);
+        ctx.rotate(showFailed ? 0.07 : 0);
+        ctx.translate(-310, -510);
+        drawBassPlayer(310, 510);
+        ctx.restore();
+        ctx.save();
+        ctx.translate(900, 452);
+        ctx.rotate(showFailed ? -0.04 : 0);
+        ctx.translate(-900, -452);
+        drawDrummer(900, 452, 0.92);
+        ctx.restore();
+        ctx.restore();
+        ctx.save();
+        ctx.translate(610, 620);
+        ctx.rotate(showFailed ? -0.035 : 0);
+        drawPlayerGuitarist(0, 0, 1.3, showFailed ? 'defeated' : 'happy');
+        ctx.restore();
+    } finally {
+        ctx = gameplayCtx;
+    }
 }
 
 function drawBassRig(x, y) {
@@ -1326,7 +1450,7 @@ function drawPlayerGuitarist(x, y, scale, mood) {
         ctx.quadraticCurveTo(-9, -64, -4, -59);
         ctx.moveTo(4, -59);
         ctx.quadraticCurveTo(9, -64, 14, -59);
-    } else if (mood === 'frustrated') {
+    } else if (mood === 'frustrated' || mood === 'defeated') {
         ctx.moveTo(-14, -55);
         ctx.lineTo(-5, -61);
         ctx.moveTo(5, -61);
@@ -1360,7 +1484,13 @@ function drawPlayerGuitarist(x, y, scale, mood) {
     ctx.strokeStyle = '#754d54';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
-    if (mood === 'chill') {
+    if (mood === 'happy') {
+        ctx.moveTo(-6, -34);
+        ctx.quadraticCurveTo(0, -26, 6, -34);
+    } else if (mood === 'defeated') {
+        ctx.moveTo(-6, -34);
+        ctx.quadraticCurveTo(0, -41, 6, -34);
+    } else if (mood === 'chill') {
         ctx.moveTo(-6, -34);
         ctx.quadraticCurveTo(0, -31, 6, -34);
     } else if (mood === 'irked') {
