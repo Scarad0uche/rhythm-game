@@ -19,6 +19,8 @@ const LANE_TOP_Y = 105;
 const HIT_ZONE_Y = SCREEN_HEIGHT - 125;
 const LANE_TOP_WIDTH = 390;
 const LANE_BOTTOM_WIDTH = 980;
+const KEY_BAR_HEIGHT = 54;
+const NOTE_FADE_DISTANCE = 30;
 const NOTE_LEAD_BEATS = 4;
 const JUDGMENT_DISPLAY_MS = 1000;
 
@@ -48,6 +50,7 @@ let gameState = {
     playerMoodUntil: 0,
     gameOver: false,
     hitNotes: new Set(),
+    fadingMisses: new Set(),
     noteJudgments: new Map(),
     activeHolds: new Map(),
     heldLanes: new Set(),
@@ -160,6 +163,7 @@ async function startGame() {
         gameState.countdownRemaining = data.countdown_duration;
         gameState.countdownDuration = data.countdown_duration;
         gameState.hitNotes.clear();
+        gameState.fadingMisses.clear();
         gameState.noteJudgments.clear();
         gameState.activeHolds.clear();
         gameState.heldLanes.clear();
@@ -564,6 +568,7 @@ function applyGameUpdate(data) {
     gameState.gameOver = data.game_over;
     for (const noteId of data.missed_note_ids) {
         gameState.hitNotes.add(noteId);
+        gameState.fadingMisses.add(noteId);
         updateJudgmentCount('MISS');
         recordNoteJudgment(noteId, 'MISS');
     }
@@ -693,6 +698,7 @@ function gameLoop(now) {
 
         if (gameState.gameOver && gameState.noteJudgments.size === 0 &&
             gameState.activeHolds.size === 0 &&
+            gameState.fadingMisses.size === 0 &&
             !gameState.resultsRequested) {
             gameState.resultsRequested = true;
             showResults();
@@ -740,7 +746,8 @@ function renderGame() {
         if (gameState.beatmap && gameState.beatmap.notes) {
             for (let i = 0; i < gameState.beatmap.notes.length; i++) {
                 const note = gameState.beatmap.notes[i];
-                if (gameState.hitNotes.has(note.id)) continue;
+                if (gameState.hitNotes.has(note.id) &&
+                    !gameState.fadingMisses.has(note.id)) continue;
                 drawNote(note);
             }
             for (const hold of gameState.activeHolds.values()) {
@@ -859,11 +866,11 @@ function drawPerspectiveLane() {
     ctx.stroke();
 
     const barTopY = HIT_ZONE_Y;
-    const barBottomY = HIT_ZONE_Y + 54;
+    const barBottomY = barTopY + KEY_BAR_HEIGHT;
     const barTopLeft = laneBoundsAt(0, barTopY).left;
     const barTopRight = laneBoundsAt(LANE_COUNT - 1, barTopY).right;
-    const barBottomLeft = laneBoundsAt(0, barBottomY).left;
-    const barBottomRight = laneBoundsAt(LANE_COUNT - 1, barBottomY).right;
+    const barBottomLeft = barTopLeft;
+    const barBottomRight = barTopRight;
 
     ctx.beginPath();
     ctx.moveTo(barTopLeft, barTopY);
@@ -1583,7 +1590,14 @@ function drawPlayerGuitarist(x, y, scale, mood) {
 
 function drawNote(note) {
     const head = projectBeat(note.beat);
-    if (head.y < LANE_TOP_Y - 24 || head.y > HIT_ZONE_Y + 18) return;
+    const noteHeight = KEY_BAR_HEIGHT;
+    const fadeStartY = HIT_ZONE_Y + KEY_BAR_HEIGHT + noteHeight / 2;
+    const fadeEndY = fadeStartY + NOTE_FADE_DISTANCE;
+    if (head.y < LANE_TOP_Y - noteHeight / 2) return;
+    if (head.y >= fadeEndY) {
+        gameState.fadingMisses.delete(note.id);
+        return;
+    }
 
     const holdEndBeat = note.hold_end_beat ?? note.end_beat ??
         (note.hold_duration ? note.beat + note.hold_duration : null);
@@ -1591,17 +1605,23 @@ function drawNote(note) {
         drawHoldTrail(note.hold_waypoints, note.beat, holdEndBeat);
     }
 
-    const bounds = laneBoundsAt(note.lane, head.y);
-    const noteWidth = bounds.width * (0.72 + head.depth * 0.12);
-    const noteHeight = 8 + head.depth * 16;
-    const center = (bounds.left + bounds.right) / 2;
-    const skew = 3 + head.depth * 6;
+    const topY = head.y - noteHeight / 2;
+    const bottomY = head.y + noteHeight / 2;
+    const topBounds = laneBoundsAt(note.lane, topY);
+    const bottomBounds = laneBoundsAt(note.lane, bottomY);
 
+    const fadeProgress = Math.max(
+        0,
+        Math.min(1, (head.y - fadeStartY) / NOTE_FADE_DISTANCE),
+    );
+    const smoothFade = fadeProgress * fadeProgress * (3 - 2 * fadeProgress);
+    ctx.save();
+    ctx.globalAlpha = 1 - smoothFade;
     ctx.beginPath();
-    ctx.moveTo(center - noteWidth / 2 + skew, head.y - noteHeight / 2);
-    ctx.lineTo(center + noteWidth / 2 + skew, head.y - noteHeight / 2);
-    ctx.lineTo(center + noteWidth / 2 - skew, head.y + noteHeight / 2);
-    ctx.lineTo(center - noteWidth / 2 - skew, head.y + noteHeight / 2);
+    ctx.moveTo(topBounds.left, topY);
+    ctx.lineTo(topBounds.right, topY);
+    ctx.lineTo(bottomBounds.right, bottomY);
+    ctx.lineTo(bottomBounds.left, bottomY);
     ctx.closePath();
     const noteColor = holdEndBeat && holdEndBeat > note.beat
         ? '#b52a2a'
@@ -1614,6 +1634,7 @@ function drawNote(note) {
     ctx.strokeStyle = 'rgba(255, 245, 255, 0.9)';
     ctx.lineWidth = 1;
     ctx.stroke();
+    ctx.restore();
 }
 
 function interpolateHoldWaypoint(waypoints, time) {
@@ -1641,7 +1662,7 @@ function interpolateHoldWaypoint(waypoints, time) {
     return {
         time,
         x: interpolate('x'),
-        width: Math.max(0.1, interpolate('width')),
+        width: 1,
     };
 }
 
@@ -1652,6 +1673,7 @@ function drawHoldTrail(waypoints, startBeat, endBeat, isActive = false) {
     const visibleEnd = Math.min(endBeat, gameState.currentBeat + NOTE_LEAD_BEATS);
     if (visibleStart >= visibleEnd) return;
 
+    ctx.save();
     const sampleCount = Math.max(8, Math.ceil((visibleEnd - visibleStart) * 16));
     const leftEdge = [];
     const rightEdge = [];
@@ -1719,6 +1741,7 @@ function drawHoldTrail(waypoints, startBeat, endBeat, isActive = false) {
             ctx.fillText('RELEASE', endCenter, endY - 10);
         }
     }
+    ctx.restore();
 }
 
 function hexToRgb(hex) {
