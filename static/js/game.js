@@ -47,26 +47,50 @@ const TITLE_ERAS = [
         coverNote: 'YOUR MOMENT / ON REPEAT',
     },
 ];
-const LANE_COLORS = [
-    '#b52a2a',
-    '#8f302f',
-    '#d4cbb9',
-    '#6f302f',
-];
+const GAME_PALETTES = {
+    emo: {
+        accent: '#a51f20',
+        hot: '#dc3434',
+        pale: '#f5a8a8',
+        lanes: ['#b52a2a', '#8f302f', '#d4cbb9', '#6f302f'],
+        keyFlash: ['#ffe2e2', '#f2555f', '#921c31'],
+    },
+    lolita: {
+        accent: '#c54d80',
+        hot: '#f080ad',
+        pale: '#ffd6e5',
+        lanes: ['#ed8fb6', '#bd4778', '#ffe2ed', '#93325c'],
+        keyFlash: ['#fff0f7', '#fa9bc2', '#a63c6c'],
+    },
+    glam: {
+        accent: '#a97728',
+        hot: '#e0ad49',
+        pale: '#ffe0a0',
+        lanes: ['#d6a64c', '#a87932', '#f3d9a1', '#7c4c28'],
+        keyFlash: ['#fff0c8', '#f0bd55', '#8e5c21'],
+    },
+    kpop: {
+        accent: '#a847d1',
+        hot: '#f058c4',
+        pale: '#f2c7ff',
+        lanes: ['#be6fe4', '#ff6bc9', '#9ce9f0', '#7d55d8'],
+        keyFlash: ['#ffe5f7', '#ff66c9', '#7548de'],
+    },
+};
 const LANE_TOP_Y = 105;
 const HIT_ZONE_Y = SCREEN_HEIGHT - 125;
 const LANE_TOP_WIDTH = 390;
 const LANE_BOTTOM_WIDTH = 980;
 const KEY_BAR_HEIGHT = 54;
 const NOTE_FADE_DISTANCE = 30;
-const NOTE_LEAD_BEATS = 4;
+const SLOWEST_NOTE_LEAD_BEATS = 5;
+const FASTEST_NOTE_LEAD_BEATS = 2;
 const JUDGMENT_DISPLAY_MS = 1000;
 
 // Colors
 const COLOR_PERFECT = '#00ff64';
 const COLOR_GOOD = '#64c8ff';
 const COLOR_BAD = '#ff9600';
-const COLOR_MISS = '#ff3232';
 
 // Game state
 let gameState = {
@@ -102,6 +126,7 @@ let gameState = {
     judgmentTimer: 0,
     resultsRequested: false,
     titleThemeAuto: false,
+    noteSpeed: 1,
     lanePressTime: [0, 0, 0, 0],
     inCountdown: false,
     countdownRemaining: 5,
@@ -149,6 +174,9 @@ const sleeveEraCaption = document.getElementById('sleeve-era-caption');
 const sleeveEraNote = document.getElementById('sleeve-era-note');
 const autoCycleSetting = document.getElementById('setting-auto-cycle');
 const reducedMotionSetting = document.getElementById('setting-reduced-motion');
+const noteSpeedSetting = document.getElementById('setting-note-speed');
+const noteSpeedValue = document.getElementById('setting-note-speed-value');
+const noteSpeedAdjustButtons = document.querySelectorAll('.note-speed-adjustments button');
 const playAgainBtn = document.getElementById('play-again-btn');
 const pauseBtn = document.getElementById('pause-btn');
 const resumeBtn = document.getElementById('resume-btn');
@@ -166,6 +194,7 @@ const selectedTrackGenre = document.getElementById('selected-track-genre');
 const selectedTrackTitle = document.getElementById('selected-track-title');
 const selectedTrackDescription = document.getElementById('selected-track-description');
 let selectedSongId = 'static-hearts';
+let selectedEraId = 'emo';
 let titleEraIndex = 0;
 const selectedSongsByEra = {
     emo: 'static-hearts',
@@ -228,6 +257,14 @@ function setupEventListeners() {
     reducedMotionSetting.addEventListener('change', () => {
         document.body.classList.toggle('reduce-motion', reducedMotionSetting.checked);
     });
+    noteSpeedSetting.addEventListener('input', () => {
+        setNoteSpeed(Number(noteSpeedSetting.value));
+    });
+    noteSpeedAdjustButtons.forEach(button => {
+        button.addEventListener('click', () => {
+            setNoteSpeed(gameState.noteSpeed + Number(button.dataset.speedDelta));
+        });
+    });
 
     trackCards.forEach(card => {
         card.addEventListener('click', () => {
@@ -265,6 +302,14 @@ function setupEventListeners() {
             releaseHold(lane);
         }
     });
+}
+
+function setNoteSpeed(speed) {
+    gameState.noteSpeed = Math.min(10, Math.max(1, Math.round(speed * 2) / 2));
+    noteSpeedSetting.value = gameState.noteSpeed;
+    const formattedSpeed = gameState.noteSpeed.toFixed(1);
+    noteSpeedValue.textContent = formattedSpeed;
+    noteSpeedSetting.setAttribute('aria-valuetext', `${formattedSpeed} out of 10`);
 }
 
 function applyTitleEra(index) {
@@ -320,12 +365,20 @@ function selectTrack(card) {
         track.setAttribute('aria-pressed', String(isSelected));
     });
     selectedSongId = card.dataset.songId;
+    applyGameplayTheme(era.id);
     selectedSongsByEra[era.id] = selectedSongId;
     selectedTrackArt.className = `selected-track-art track-art-${era.id}`;
     selectedTrackNumber.textContent = card.dataset.number;
     selectedTrackGenre.textContent = card.querySelector('.track-info small').textContent.split(' · ')[0];
     selectedTrackTitle.textContent = title.textContent;
     selectedTrackDescription.textContent = description;
+}
+
+function applyGameplayTheme(eraId) {
+    selectedEraId = eraId;
+    [gameScreen, resultsScreen, finaleScreen].forEach(screen => {
+        screen.dataset.era = eraId;
+    });
 }
 
 function updateRecordDisclosure() {
@@ -353,6 +406,7 @@ function showMenuScreen(screenId) {
 
 async function startGame() {
     try {
+        applyGameplayTheme(selectedEraId);
         // Create new game session
         const response = await fetch('/api/game/create', {
             method: 'POST',
@@ -948,7 +1002,7 @@ function renderGame() {
         ctx.textBaseline = 'middle';
         ctx.fillText(countdownNum, SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2);
         
-        ctx.fillStyle = '#a51f20';
+        ctx.fillStyle = getGamePalette().accent;
         ctx.font = 'bold 18px Courier New';
         ctx.fillText('STEP UP TO THE LINE', SCREEN_WIDTH / 2, SCREEN_HEIGHT / 2 + 92);
     } else {
@@ -982,7 +1036,7 @@ function renderGame() {
                 PERFECT: COLOR_PERFECT,
                 GOOD: COLOR_GOOD,
                 BAD: COLOR_BAD,
-                MISS: COLOR_MISS,
+                MISS: getGamePalette().hot,
             }[judgment.text];
             ctx.font = 'bold 28px Impact';
             ctx.textAlign = 'center';
@@ -1010,7 +1064,7 @@ function laneCenterAt(lane, y) {
 }
 
 function projectBeat(beat) {
-    const progress = 1 - (beat - gameState.currentBeat) / NOTE_LEAD_BEATS;
+    const progress = 1 - (beat - gameState.currentBeat) / getNoteLeadBeats();
     const depth = Math.max(0, Math.min(1, progress));
     return {
         y: LANE_TOP_Y + (HIT_ZONE_Y - LANE_TOP_Y) * progress,
@@ -1018,7 +1072,23 @@ function projectBeat(beat) {
     };
 }
 
+function getNoteLeadBeats() {
+    const speedProgress = (gameState.noteSpeed - 1) / 9;
+    return SLOWEST_NOTE_LEAD_BEATS -
+        speedProgress * (SLOWEST_NOTE_LEAD_BEATS - FASTEST_NOTE_LEAD_BEATS);
+}
+
+function getGamePalette() {
+    return GAME_PALETTES[selectedEraId];
+}
+
+function rgbaColor(hex, alpha) {
+    const { r, g, b } = hexToRgb(hex);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 function drawPerspectiveLane() {
+    const palette = getGamePalette();
     const topLeft = (SCREEN_WIDTH - LANE_TOP_WIDTH) / 2;
     const topRight = topLeft + LANE_TOP_WIDTH;
     const bottomLeft = (SCREEN_WIDTH - LANE_BOTTOM_WIDTH) / 2;
@@ -1049,7 +1119,7 @@ function drawPerspectiveLane() {
             ctx.lineTo(bottom.right, HIT_ZONE_Y);
             ctx.lineTo(bottom.left, HIT_ZONE_Y);
             ctx.closePath();
-            ctx.fillStyle = 'rgba(165, 31, 32, 0.2)';
+            ctx.fillStyle = rgbaColor(palette.accent, 0.2);
             ctx.fill();
         }
 
@@ -1057,16 +1127,16 @@ function drawPerspectiveLane() {
             ctx.beginPath();
             ctx.moveTo(top.left, LANE_TOP_Y);
             ctx.lineTo(bottom.left, HIT_ZONE_Y);
-            ctx.strokeStyle = 'rgba(205, 190, 225, 0.22)';
+            ctx.strokeStyle = rgbaColor(palette.pale, 0.22);
             ctx.lineWidth = 1;
             ctx.stroke();
         }
     }
 
     ctx.save();
-    ctx.shadowColor = '#a95cff';
+    ctx.shadowColor = palette.hot;
     ctx.shadowBlur = 22;
-    ctx.strokeStyle = 'rgba(192, 133, 255, 0.95)';
+    ctx.strokeStyle = rgbaColor(palette.hot, 0.95);
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(topLeft, LANE_TOP_Y);
@@ -1091,9 +1161,9 @@ function drawPerspectiveLane() {
     ctx.fillStyle = 'rgba(11, 9, 18, 0.92)';
     ctx.fill();
     ctx.save();
-    ctx.shadowColor = '#b55cff';
+    ctx.shadowColor = palette.hot;
     ctx.shadowBlur = 24;
-    ctx.strokeStyle = 'rgba(218, 169, 255, 0.98)';
+    ctx.strokeStyle = rgbaColor(palette.pale, 0.98);
     ctx.lineWidth = 5;
     ctx.stroke();
     ctx.restore();
@@ -1122,19 +1192,19 @@ function drawPerspectiveLane() {
                 (topRight + bottomRight) / 2,
                 barBottomY,
             );
-            flash.addColorStop(0, 'rgba(239, 213, 255, 0.98)');
-            flash.addColorStop(0.35, 'rgba(184, 93, 255, 0.96)');
-            flash.addColorStop(1, 'rgba(112, 42, 180, 0.92)');
+            flash.addColorStop(0, rgbaColor(palette.keyFlash[0], 0.98));
+            flash.addColorStop(0.35, rgbaColor(palette.keyFlash[1], 0.96));
+            flash.addColorStop(1, rgbaColor(palette.keyFlash[2], 0.92));
             ctx.fillStyle = flash;
             ctx.save();
-            ctx.shadowColor = '#dfafff';
+            ctx.shadowColor = palette.pale;
             ctx.shadowBlur = 32;
             ctx.fill();
             ctx.restore();
         } else {
             ctx.fillStyle = lane % 2 === 0
-                ? 'rgba(30, 23, 43, 0.72)'
-                : 'rgba(20, 18, 31, 0.78)';
+                ? rgbaColor(palette.accent, 0.16)
+                : rgbaColor(palette.accent, 0.09);
             ctx.fill();
         }
 
@@ -1142,7 +1212,7 @@ function drawPerspectiveLane() {
             ctx.beginPath();
             ctx.moveTo(topLeft, barTopY);
             ctx.lineTo(bottomLeft, barBottomY);
-            ctx.strokeStyle = 'rgba(221, 185, 255, 0.92)';
+            ctx.strokeStyle = rgbaColor(palette.pale, 0.92);
             ctx.lineWidth = 2;
             ctx.stroke();
         }
@@ -1153,14 +1223,14 @@ function drawPerspectiveLane() {
         ctx.font = 'bold 20px Courier New';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.shadowColor = isPressed ? '#ffffff' : '#b55cff';
+        ctx.shadowColor = isPressed ? '#ffffff' : palette.hot;
         ctx.shadowBlur = isPressed ? 14 : 6;
         ctx.fillText(LANE_KEYS[lane].toUpperCase(), center, labelY);
         ctx.shadowBlur = 0;
     }
 
     ctx.save();
-    ctx.strokeStyle = 'rgba(218, 169, 255, 0.98)';
+    ctx.strokeStyle = rgbaColor(palette.pale, 0.98);
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.moveTo(barTopLeft, barTopY);
@@ -1174,10 +1244,11 @@ function drawPerspectiveLane() {
 }
 
 function drawBandBackground() {
+    const palette = getGamePalette();
     ctx.save();
     ctx.fillStyle = 'rgba(5, 5, 8, 0.66)';
     ctx.fillRect(0, 550, SCREEN_WIDTH, 250);
-    ctx.strokeStyle = 'rgba(193, 145, 220, 0.3)';
+    ctx.strokeStyle = rgbaColor(palette.accent, 0.3);
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(0, 550);
@@ -1191,6 +1262,7 @@ function drawBandBackground() {
 }
 
 function drawFinaleBand(showFailed) {
+    const palette = getGamePalette();
     const gameplayCtx = ctx;
     ctx = finaleCtx;
     try {
@@ -1199,12 +1271,12 @@ function drawFinaleBand(showFailed) {
         ctx.fillRect(0, 0, finaleCanvas.width, finaleCanvas.height);
 
         const spotlight = ctx.createRadialGradient(600, 390, 40, 600, 390, 560);
-        spotlight.addColorStop(0, showFailed ? 'rgba(125, 35, 38, .36)' : 'rgba(194, 109, 255, .36)');
+        spotlight.addColorStop(0, rgbaColor(palette.accent, 0.36));
         spotlight.addColorStop(1, 'rgba(8, 8, 12, 0)');
         ctx.fillStyle = spotlight;
         ctx.fillRect(0, 0, finaleCanvas.width, finaleCanvas.height);
 
-        ctx.fillStyle = showFailed ? 'rgba(100, 26, 31, .12)' : 'rgba(172, 125, 209, .12)';
+        ctx.fillStyle = rgbaColor(palette.accent, 0.12);
         for (let x = 70; x < finaleCanvas.width; x += 150) {
             ctx.beginPath();
             ctx.moveTo(x, 0);
@@ -1217,7 +1289,7 @@ function drawFinaleBand(showFailed) {
 
         ctx.fillStyle = showFailed ? '#0c0a0c' : '#0b0b10';
         ctx.fillRect(0, 550, finaleCanvas.width, 250);
-        ctx.strokeStyle = showFailed ? 'rgba(165, 31, 32, .52)' : 'rgba(200, 156, 235, .52)';
+        ctx.strokeStyle = rgbaColor(palette.accent, 0.52);
         ctx.lineWidth = 3;
         ctx.beginPath();
         ctx.moveTo(0, 550);
@@ -1799,6 +1871,7 @@ function drawPlayerGuitarist(x, y, scale, mood) {
 }
 
 function drawNote(note) {
+    const palette = getGamePalette();
     const head = projectBeat(note.beat);
     const noteHeight = KEY_BAR_HEIGHT;
     const fadeStartY = HIT_ZONE_Y + KEY_BAR_HEIGHT + noteHeight / 2;
@@ -1834,8 +1907,8 @@ function drawNote(note) {
     ctx.lineTo(bottomBounds.left, bottomY);
     ctx.closePath();
     const noteColor = holdEndBeat && holdEndBeat > note.beat
-        ? '#b52a2a'
-        : LANE_COLORS[note.lane];
+        ? palette.accent
+        : palette.lanes[note.lane];
     ctx.fillStyle = noteColor;
     ctx.shadowColor = noteColor;
     ctx.shadowBlur = 8 + head.depth * 10;
@@ -1879,8 +1952,9 @@ function interpolateHoldWaypoint(waypoints, time) {
 function drawHoldTrail(waypoints, startBeat, endBeat, isActive = false) {
     if (!waypoints || waypoints.length < 2) return;
 
+    const palette = getGamePalette();
     const visibleStart = Math.max(startBeat, gameState.currentBeat);
-    const visibleEnd = Math.min(endBeat, gameState.currentBeat + NOTE_LEAD_BEATS);
+    const visibleEnd = Math.min(endBeat, gameState.currentBeat + getNoteLeadBeats());
     if (visibleStart >= visibleEnd) return;
 
     ctx.save();
@@ -1908,12 +1982,12 @@ function drawHoldTrail(waypoints, startBeat, endBeat, isActive = false) {
         ctx.lineTo(rightEdge[i][0], rightEdge[i][1]);
     }
     ctx.closePath();
-    ctx.fillStyle = 'rgba(165, 31, 32, 0.42)';
-    ctx.shadowColor = '#a51f20';
+    ctx.fillStyle = rgbaColor(palette.accent, 0.42);
+    ctx.shadowColor = palette.accent;
     ctx.shadowBlur = 12;
     ctx.fill();
     ctx.shadowBlur = 0;
-    ctx.strokeStyle = 'rgba(245, 168, 168, 0.8)';
+    ctx.strokeStyle = rgbaColor(palette.pale, 0.8);
     ctx.lineWidth = 1;
     ctx.stroke();
 
@@ -1931,9 +2005,9 @@ function drawHoldTrail(waypoints, startBeat, endBeat, isActive = false) {
             ctx.translate(endCenter, endY);
             ctx.scale(pulse, pulse);
             ctx.fillStyle = Math.abs(endBeat - gameState.currentBeat) < 0.3
-                ? 'rgba(255, 188, 188, 0.95)'
-                : 'rgba(165, 31, 32, 0.95)';
-            ctx.shadowColor = '#dc3434';
+                ? rgbaColor(palette.pale, 0.95)
+                : rgbaColor(palette.accent, 0.95);
+            ctx.shadowColor = palette.hot;
             ctx.shadowBlur = 18;
             ctx.beginPath();
             ctx.moveTo(-markerWidth / 2, 0);

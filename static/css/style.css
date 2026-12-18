@@ -655,6 +655,14 @@ body {
     font-size: clamp(44px, 6vw, 72px);
 }
 
+.library-content .band-header h1 span,
+.library-content .section-label,
+.library-content .text-button,
+.library-content .text-button:hover,
+.library-content .text-button:focus-visible {
+    color: var(--library-accent);
+}
+
 .library-era-kicker {
     margin-top: 8px;
     color: var(--library-accent);
@@ -953,26 +961,41 @@ body {
     letter-spacing: .08em;
 }
 
+.track-detail .difficulty-btn[data-difficulty="EASY"] {
+    --difficulty-color: color-mix(in srgb, var(--library-accent) 24%, white);
+    --difficulty-ink: #171316;
+}
+
+.track-detail .difficulty-btn[data-difficulty="NORMAL"] {
+    --difficulty-color: var(--library-accent);
+    --difficulty-ink: #08080a;
+}
+
+.track-detail .difficulty-btn[data-difficulty="HARD"] {
+    --difficulty-color: color-mix(in srgb, var(--library-accent) 44%, #08080a);
+    --difficulty-ink: var(--paper);
+}
+
 .track-detail .difficulty-btn span {
     display: grid;
     width: 44px;
     aspect-ratio: 1;
     place-items: center;
     margin: 0;
-    border: 1px solid rgba(216,211,200,.3);
+    border: 1px solid color-mix(in srgb, var(--difficulty-color) 72%, transparent);
     border-radius: 50%;
-    color: var(--library-accent);
-    background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.12), rgba(0,0,0,.72) 70%);
+    color: var(--difficulty-color);
+    background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--difficulty-color) 24%, transparent), rgba(0,0,0,.72) 70%);
     font: bold 9px "Courier New", monospace;
     transition: .16s ease;
 }
 
 .track-detail .difficulty-btn:hover span,
 .track-detail .difficulty-btn.active span {
-    border-color: var(--library-accent);
-    color: #08080a;
-    background: var(--library-accent);
-    box-shadow: 0 0 16px var(--library-wash);
+    border-color: color-mix(in srgb, var(--difficulty-color) 62%, white);
+    color: var(--difficulty-ink);
+    background: var(--difficulty-color);
+    box-shadow: 0 0 16px color-mix(in srgb, var(--difficulty-color) 38%, transparent);
 }
 
 .track-detail .difficulty-btn:hover,
@@ -987,6 +1010,18 @@ body {
     width: 100%;
     min-height: 46px;
     text-align: center;
+}
+
+.track-detail .btn-primary:hover,
+.track-detail .btn-primary:focus-visible {
+    border-color: var(--library-accent);
+    color: var(--ink);
+    background: var(--library-accent);
+}
+
+.track-detail .btn-primary:hover b,
+.track-detail .btn-primary:focus-visible b {
+    color: var(--ink);
 }
 
 .track-detail-note {
@@ -1129,6 +1164,74 @@ body {
     height: 19px;
     accent-color: var(--blood);
     cursor: pointer;
+}
+
+.note-speed-row {
+    align-items: flex-start;
+    flex-wrap: wrap;
+}
+
+.note-speed-copy {
+    display: grid;
+    gap: 7px;
+}
+
+.note-speed-copy b {
+    font-size: 12px;
+}
+
+.note-speed-copy small {
+    color: var(--ash);
+    font: italic 12px Georgia, serif;
+}
+
+.note-speed-control {
+    display: grid;
+    width: min(100%, 330px);
+    gap: 9px;
+    margin-left: auto;
+}
+
+.note-speed-value-row {
+    display: flex;
+    justify-content: space-between;
+    color: var(--ash);
+    font: bold 9px "Courier New", monospace;
+    letter-spacing: .12em;
+}
+
+.note-speed-value-row output {
+    color: var(--paper);
+}
+
+.note-speed-control input[type="range"] {
+    width: 100%;
+    height: 18px;
+    accent-color: var(--blood);
+    cursor: pointer;
+}
+
+.note-speed-adjustments {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+}
+
+.note-speed-adjustments button {
+    min-height: 32px;
+    border: 1px solid var(--smoke);
+    color: var(--paper);
+    background: rgba(255,255,255,.025);
+    cursor: pointer;
+    font: bold 9px "Courier New", monospace;
+    transition: .16s ease;
+}
+
+.note-speed-adjustments button:hover,
+.note-speed-adjustments button:focus-visible {
+    border-color: var(--blood);
+    color: #fff;
+    background: rgba(165,31,32,.2);
 }
 
 .reduce-motion *,
@@ -1413,6 +1516,27 @@ body {
     background: #080808;
 }
 
+#game-screen[data-era="lolita"],
+#results-screen[data-era="lolita"],
+#finale-screen[data-era="lolita"] {
+    --blood: #c54d80;
+    --hot-blood: #f080ad;
+}
+
+#game-screen[data-era="glam"],
+#results-screen[data-era="glam"],
+#finale-screen[data-era="glam"] {
+    --blood: #a97728;
+    --hot-blood: #e0ad49;
+}
+
+#game-screen[data-era="kpop"],
+#results-screen[data-era="kpop"],
+#finale-screen[data-era="kpop"] {
+    --blood: #a847d1;
+    --hot-blood: #f058c4;
+}
+
 #game-canvas {
     display: block;
     width: 100%;
@@ -1524,7 +1648,7 @@ body {
     font-family: Impact, "Arial Black", sans-serif;
     font-size: clamp(42px, 8vw, 64px);
     line-height: .95;
-    text-shadow: 4px 4px 0 rgba(165, 31, 32, .55);
+    text-shadow: 4px 4px 0 color-mix(in srgb, var(--blood) 55%, transparent);
 }
 
 .pause-actions {
@@ -1560,7 +1684,7 @@ body {
     color: var(--paper);
     font: bold clamp(100px, 18vw, 180px) Impact, "Arial Black", sans-serif;
     line-height: 1;
-    text-shadow: 7px 7px 0 var(--blood), 0 0 32px rgba(165, 31, 32, .8);
+    text-shadow: 7px 7px 0 var(--blood), 0 0 32px color-mix(in srgb, var(--blood) 80%, transparent);
 }
 
 .resume-countdown[hidden] {
@@ -1651,7 +1775,7 @@ body {
 .hype-fill {
     width: 100%;
     height: 100%;
-    background: linear-gradient(90deg, #a51f20, #dc3434 52%, #e8c994);
+    background: linear-gradient(90deg, var(--blood), var(--hot-blood) 52%, var(--paper));
     transition: width .22s ease;
 }
 
@@ -1732,13 +1856,13 @@ body {
 
 #finale-screen.defeated {
     background:
-        radial-gradient(circle at 50% 62%, rgba(116, 22, 27, .3), transparent 42%),
-        linear-gradient(90deg, rgba(165, 31, 32, .08) 1px, transparent 1px) 0 0 / 84px 84px,
+        radial-gradient(circle at 50% 62%, color-mix(in srgb, var(--blood) 30%, transparent), transparent 42%),
+        linear-gradient(90deg, color-mix(in srgb, var(--blood) 8%, transparent) 1px, transparent 1px) 0 0 / 84px 84px,
         #0d0b0c;
 }
 
 #finale-screen.defeated .finale-content h1 {
-    text-shadow: 6px 6px 0 #55191d;
+    text-shadow: 6px 6px 0 color-mix(in srgb, var(--blood) 65%, #090909);
 }
 
 .results-content h1 {

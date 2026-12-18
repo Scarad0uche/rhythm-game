@@ -208,6 +208,25 @@
                     <span><b>Reduced motion</b><small>Stop the spinning CD and use gentler transitions.</small></span>
                     <input id="setting-reduced-motion" type="checkbox">
                 </label>
+                <div class="setting-row note-speed-row">
+                    <div class="note-speed-copy">
+                        <b>Note speed</b>
+                        <small>1 slowest · 10 fastest · adjust by 0.5</small>
+                    </div>
+                    <div class="note-speed-control">
+                        <div class="note-speed-value-row">
+                            <span>SPEED</span>
+                            <output id="setting-note-speed-value" for="setting-note-speed">1.0</output>
+                        </div>
+                        <input id="setting-note-speed" type="range" min="1" max="10" step="0.5" value="1" aria-label="Note speed" aria-valuetext="1.0 out of 10">
+                        <div class="note-speed-adjustments" aria-label="Adjust note speed">
+                            <button type="button" data-speed-delta="-1" aria-label="Decrease note speed by 1">−1</button>
+                            <button type="button" data-speed-delta="-0.5" aria-label="Decrease note speed by 0.5">−0.5</button>
+                            <button type="button" data-speed-delta="0.5" aria-label="Increase note speed by 0.5">+0.5</button>
+                            <button type="button" data-speed-delta="1" aria-label="Increase note speed by 1">+1</button>
+                        </div>
+                    </div>
+                </div>
             </main>
         </div>
 
