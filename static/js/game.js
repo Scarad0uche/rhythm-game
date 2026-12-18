@@ -207,8 +207,6 @@ async function handleNoteHit(lane) {
             bestDiff = diff;
         }
     }
-    if (targetNote) gameState.hitNotes.add(targetNote.id);
-
     try {
         const response = await fetch(`/api/game/${gameState.sessionId}/hit`, {
             method: 'POST',
@@ -222,9 +220,6 @@ async function handleNoteHit(lane) {
         const data = await response.json();
         gameState.score = data.score;
         gameState.combo = data.combo;
-        if (targetNote && targetNote.id !== data.hit_note_id) {
-            gameState.hitNotes.delete(targetNote.id);
-        }
         if (data.hit_note_id !== null) {
             if (data.hold_started) {
                 gameState.hitNotes.add(data.hit_note_id);
@@ -246,7 +241,6 @@ async function handleNoteHit(lane) {
         gameState.maxCombo = Math.max(gameState.maxCombo, gameState.combo);
         updateGameUI();
     } catch (error) {
-        if (targetNote) gameState.hitNotes.delete(targetNote.id);
         console.error('Error handling hit:', error);
     }
 }
