@@ -54,7 +54,8 @@ body {
 }
 
 #menu-screen,
-#results-screen {
+#results-screen,
+#ended-screen {
     background:
         linear-gradient(90deg, rgba(165,31,32,.08) 1px, transparent 1px) 0 0 / 84px 84px,
         linear-gradient(rgba(165,31,32,.05) 1px, transparent 1px) 0 0 / 84px 84px,
@@ -63,7 +64,8 @@ body {
 }
 
 #menu-screen::before,
-#results-screen::before {
+#results-screen::before,
+#ended-screen::before {
     content: "";
     position: absolute;
     width: 520px;
@@ -310,6 +312,132 @@ body {
     align-items: flex-end;
 }
 
+.pause-button {
+    position: absolute;
+    top: 82px;
+    right: 28px;
+    pointer-events: auto;
+    border: 1px solid rgba(216, 211, 200, .42);
+    background: rgba(9, 9, 9, .82);
+    color: var(--paper);
+    padding: 9px 14px;
+    font: bold 10px "Courier New", monospace;
+    letter-spacing: .16em;
+    cursor: pointer;
+}
+
+.pause-button:hover {
+    border-color: var(--hot-blood);
+    color: #fff;
+}
+
+.pause-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    display: none;
+    place-items: center;
+    background: rgba(5, 5, 8, .82);
+    backdrop-filter: blur(7px);
+}
+
+.pause-overlay.active {
+    display: grid;
+}
+
+.pause-overlay.countdown-active {
+    background: transparent;
+    backdrop-filter: none;
+}
+
+.pause-overlay.countdown-active .pause-card {
+    width: auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+.pause-overlay.countdown-active .eyebrow,
+.pause-overlay.countdown-active h2,
+.pause-overlay.countdown-active .pause-actions,
+.pause-overlay.countdown-active .pause-error,
+.pause-overlay.countdown-active .pause-hint {
+    display: none;
+}
+
+.pause-card {
+    width: min(440px, calc(100vw - 40px));
+    padding: 38px;
+    border: 1px solid rgba(216, 211, 200, .22);
+    border-top: 3px solid var(--blood);
+    background: rgba(13, 13, 13, .96);
+    text-align: center;
+    box-shadow: 0 18px 70px rgba(0, 0, 0, .6);
+}
+
+.pause-card h2 {
+    margin: 10px 0 28px;
+    font-family: Impact, "Arial Black", sans-serif;
+    font-size: clamp(42px, 8vw, 64px);
+    line-height: .95;
+    text-shadow: 4px 4px 0 rgba(165, 31, 32, .55);
+}
+
+.pause-actions {
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+}
+
+.pause-actions .btn {
+    width: 160px;
+    text-align: center;
+    padding: 0 12px;
+}
+
+.btn-secondary {
+    border: 1px solid var(--ash);
+    background: transparent;
+    color: var(--paper);
+}
+
+.btn-secondary:hover {
+    border-color: var(--hot-blood);
+    color: #fff;
+}
+
+.pause-actions .btn:disabled {
+    cursor: wait;
+    opacity: .5;
+}
+
+.resume-countdown {
+    margin: 0;
+    color: var(--paper);
+    font: bold clamp(100px, 18vw, 180px) Impact, "Arial Black", sans-serif;
+    line-height: 1;
+    text-shadow: 7px 7px 0 var(--blood), 0 0 32px rgba(165, 31, 32, .8);
+}
+
+.resume-countdown[hidden] {
+    display: none;
+}
+
+.pause-error {
+    min-height: 16px;
+    margin-top: 14px;
+    color: var(--hot-blood);
+    font-size: 11px;
+}
+
+.pause-hint {
+    margin-top: 18px;
+    color: var(--ash);
+    font-size: 9px;
+    letter-spacing: .16em;
+}
+
 .score-display,
 .stats {
     min-width: 150px;
@@ -470,4 +598,7 @@ body {
     .results-content { width: calc(100vw - 36px); }
     .results-grid { grid-template-columns: repeat(3, 1fr); }
     .results-breakdown { grid-template-columns: repeat(2, 1fr); }
+    .pause-button { top: 86px; right: 18px; }
+    .pause-card { padding: 28px 20px; }
+    .pause-actions { flex-direction: column; align-items: center; }
 }

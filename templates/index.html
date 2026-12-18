@@ -74,9 +74,25 @@
                         <span id="perfect-count">0</span>/<span id="good-count">0</span>/<span id="bad-count">0</span>/<span id="miss-count">0</span>
                     </div>
                 </div>
+                <button id="pause-btn" class="pause-button" type="button" aria-label="Pause game">
+                    <span aria-hidden="true">Ⅱ</span> PAUSE
+                </button>
             </div>
             
             <div id="judgment-display" class="judgment"></div>
+            <div id="pause-overlay" class="pause-overlay" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+                <div class="pause-card">
+                    <p class="eyebrow">the set is on hold</p>
+                    <h2 id="pause-title">SHOW PAUSED</h2>
+                    <div id="pause-actions" class="pause-actions">
+                        <button id="resume-btn" class="btn btn-primary" type="button">RESUME</button>
+                        <button id="quit-btn" class="btn btn-secondary" type="button">QUIT SHOW</button>
+                    </div>
+                    <p id="resume-countdown" class="resume-countdown" aria-live="polite" hidden></p>
+                    <p id="pause-error" class="pause-error" role="alert"></p>
+                    <p class="pause-hint">ESC OR P TO PAUSE</p>
+                </div>
+            </div>
         </div>
 
         <!-- Results Screen -->
@@ -102,7 +118,7 @@
                         <span class="value" id="final-accuracy">0%</span>
                     </div>
                 </div>
-                
+
                 <div class="results-breakdown">
                     <div class="breakdown-item perfect">
                         <span class="label">PERFECT</span>
@@ -123,6 +139,15 @@
                 </div>
                 
                 <button id="play-again-btn" class="btn btn-primary">PLAY AGAIN</button>
+            </div>
+        </div>
+
+        <div id="ended-screen" class="screen">
+            <div class="grain"></div>
+            <div class="results-content">
+                <p class="eyebrow">transmission interrupted</p>
+                <h1>SHOW ENDED</h1>
+                <button id="ended-menu-btn" class="btn btn-primary">RETURN TO SETLIST</button>
             </div>
         </div>
     </div>

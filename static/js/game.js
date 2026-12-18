@@ -48,6 +48,13 @@ let gameState = {
     hitNotes: new Set(),
     noteJudgments: new Map(),
     activeHolds: new Map(),
+    heldLanes: new Set(),
+    isPaused: false,
+    isResumeCountdown: false,
+    resumeCountdownEndsAt: 0,
+    resumeRequestPending: false,
+    pauseRequestFailed: false,
+    pausedBeat: 0,
     judgmentText: '',
     judgmentTimer: 0,
     resultsRequested: false,
@@ -68,9 +75,19 @@ bassistImage.src = '/static/images/bassist-cutout.png';
 const menuScreen = document.getElementById('menu-screen');
 const gameScreen = document.getElementById('game-screen');
 const resultsScreen = document.getElementById('results-screen');
+const endedScreen = document.getElementById('ended-screen');
+const pauseOverlay = document.getElementById('pause-overlay');
+const pauseActions = document.getElementById('pause-actions');
+const resumeCountdown = document.getElementById('resume-countdown');
+const pauseError = document.getElementById('pause-error');
 const startBtn = document.getElementById('start-btn');
 const playAgainBtn = document.getElementById('play-again-btn');
+const pauseBtn = document.getElementById('pause-btn');
+const resumeBtn = document.getElementById('resume-btn');
+const quitBtn = document.getElementById('quit-btn');
+const endedMenuBtn = document.getElementById('ended-menu-btn');
 const difficultyBtns = document.querySelectorAll('.difficulty-btn');
+let endedScreenTimeout = null;
 
 // Initialize
 document.addEventListener('DOMContentLoaded', () => {
@@ -91,14 +108,19 @@ function setupEventListeners() {
     // Start game
     startBtn.addEventListener('click', startGame);
     playAgainBtn.addEventListener('click', () => {
-        menuScreen.classList.add('active');
-        resultsScreen.classList.remove('active');
+        returnToMenu();
     });
+    pauseBtn.addEventListener('click', pauseGame);
+    resumeBtn.addEventListener('click', beginResumeCountdown);
+    quitBtn.addEventListener('click', quitGame);
+    endedMenuBtn.addEventListener('click', returnToMenu);
 
     // Keyboard input
     document.addEventListener('keydown', handleKeyPress);
     document.addEventListener('keyup', handleKeyRelease);
     window.addEventListener('blur', () => {
+        gameState.heldLanes.clear();
+        if (gameState.isPaused || gameState.isResumeCountdown) return;
         for (const lane of gameState.activeHolds.keys()) {
             releaseHold(lane);
         }
@@ -126,6 +148,11 @@ async function startGame() {
         gameState.hitNotes.clear();
         gameState.noteJudgments.clear();
         gameState.activeHolds.clear();
+        gameState.heldLanes.clear();
+        gameState.isPaused = false;
+        gameState.isResumeCountdown = false;
+        gameState.resumeRequestPending = false;
+        gameState.pauseRequestFailed = false;
         gameState.lanePressTime = [0, 0, 0, 0];
         gameState.judgmentText = '';
         gameState.judgmentTimer = 0;
@@ -142,6 +169,14 @@ async function startGame() {
         gameState.playerMoodUntil = 0;
         gameState.gameOver = false;
         gameState.resultsRequested = false;
+        pauseOverlay.classList.remove('active');
+        pauseOverlay.classList.remove('countdown-active');
+        pauseActions.hidden = false;
+        resumeCountdown.hidden = true;
+        pauseError.textContent = '';
+        resumeBtn.disabled = false;
+        quitBtn.disabled = false;
+        endedScreen.classList.remove('active');
 
         // Switch to game screen
         menuScreen.classList.remove('active');
@@ -151,14 +186,182 @@ async function startGame() {
     }
 }
 
-function handleKeyPress(e) {
-    if (!gameState.isPlaying || gameState.inCountdown || e.repeat) return;
+async function pauseGame(retry = false) {
+    if (
+        !gameState.isPlaying ||
+        gameState.gameOver ||
+        (gameState.isPaused && !retry)
+    ) return;
 
+    if (!gameState.isPaused) {
+        gameState.isPaused = true;
+        gameState.pausedBeat = gameState.currentBeat;
+        pauseOverlay.classList.add('active');
+    }
+    pauseError.textContent = '';
+    pauseActions.hidden = false;
+    resumeCountdown.hidden = true;
+    resumeBtn.disabled = true;
+    quitBtn.disabled = true;
+
+    try {
+        while (updatePending) {
+            await new Promise(resolve => setTimeout(resolve, 16));
+        }
+        const response = await fetch(`/api/game/${gameState.sessionId}/pause`, {
+            method: 'POST',
+        });
+        if (!response.ok) throw new Error(`Pause failed: ${response.status}`);
+
+        const data = await response.json();
+        applyGameUpdate(data);
+        gameState.startTime = performance.now() - data.elapsed_seconds * 1000;
+        gameState.currentBeat = Math.max(
+            0,
+            (data.elapsed_seconds - gameState.countdownDuration) /
+                gameState.beatmap.beat_duration,
+        );
+        gameState.pausedBeat = gameState.currentBeat;
+        gameState.countdownRemaining = data.countdown_remaining;
+        gameState.inCountdown = data.in_countdown;
+        gameState.pauseRequestFailed = false;
+        resumeBtn.textContent = 'RESUME';
+        resumeBtn.disabled = false;
+        quitBtn.disabled = false;
+    } catch (error) {
+        console.error('Error pausing game:', error);
+        gameState.pauseRequestFailed = true;
+        pauseError.textContent = 'Pause failed. Retry or quit the show.';
+        resumeBtn.textContent = 'RETRY PAUSE';
+        resumeBtn.disabled = false;
+        quitBtn.disabled = false;
+    }
+}
+
+function beginResumeCountdown() {
+    if (!gameState.isPaused || gameState.resumeRequestPending || resumeBtn.disabled) return;
+    if (gameState.pauseRequestFailed) {
+        pauseGame(true);
+        return;
+    }
+    pauseActions.hidden = true;
+    pauseError.textContent = '';
+    resumeCountdown.hidden = false;
+    pauseOverlay.classList.add('countdown-active');
+    gameState.isResumeCountdown = true;
+    gameState.resumeCountdownEndsAt = performance.now() + 3000;
+}
+
+async function finishResumeCountdown() {
+    if (gameState.resumeRequestPending) return;
+    gameState.resumeRequestPending = true;
+
+    try {
+        const response = await fetch(`/api/game/${gameState.sessionId}/resume`, {
+            method: 'POST',
+        });
+        if (!response.ok) throw new Error(`Resume failed: ${response.status}`);
+
+        const data = await response.json();
+        const now = performance.now();
+        gameState.startTime = now - data.elapsed_seconds * 1000;
+        gameState.currentBeat = Math.max(
+            0,
+            (data.elapsed_seconds - gameState.countdownDuration) /
+                gameState.beatmap.beat_duration,
+        );
+        gameState.inCountdown = data.elapsed_seconds < gameState.countdownDuration;
+        gameState.countdownRemaining = Math.max(
+            0,
+            gameState.countdownDuration - data.elapsed_seconds,
+        );
+        const resumedHolds = Array.from(gameState.activeHolds.keys())
+            .filter(lane => gameState.heldLanes.has(lane));
+        await Promise.all(resumedHolds.map(resumeHold));
+        gameState.isPaused = false;
+        gameState.isResumeCountdown = false;
+        pauseOverlay.classList.remove('active');
+        pauseOverlay.classList.remove('countdown-active');
+        resumeCountdown.hidden = true;
+        pauseActions.hidden = false;
+    } catch (error) {
+        console.error('Error resuming game:', error);
+        pauseError.textContent = 'Could not resume. Please try again.';
+        gameState.isResumeCountdown = false;
+        pauseOverlay.classList.remove('countdown-active');
+        resumeCountdown.hidden = true;
+        pauseActions.hidden = false;
+        try {
+            const response = await fetch(`/api/game/${gameState.sessionId}/pause`, {
+                method: 'POST',
+            });
+            if (!response.ok) throw new Error(`Pause recovery failed: ${response.status}`);
+            const data = await response.json();
+            applyGameUpdate(data);
+            gameState.startTime = performance.now() - data.elapsed_seconds * 1000;
+            gameState.currentBeat = Math.max(
+                0,
+                (data.elapsed_seconds - gameState.countdownDuration) /
+                    gameState.beatmap.beat_duration,
+            );
+            gameState.pausedBeat = gameState.currentBeat;
+        } catch (recoveryError) {
+            console.error('Error restoring pause after failed resume:', recoveryError);
+            pauseError.textContent = 'Resume failed. The game may be out of sync; quit the show.';
+        }
+    } finally {
+        gameState.resumeRequestPending = false;
+    }
+}
+
+function quitGame() {
+    if (!gameState.isPlaying || quitBtn.disabled) return;
+    gameState.isPlaying = false;
+    gameState.isPaused = false;
+    gameState.isResumeCountdown = false;
+    pauseOverlay.classList.remove('active');
+    pauseOverlay.classList.remove('countdown-active');
+    gameScreen.classList.remove('active');
+    endedScreen.classList.add('active');
+    if (endedScreenTimeout) clearTimeout(endedScreenTimeout);
+    endedScreenTimeout = setTimeout(returnToMenu, 2200);
+}
+
+function returnToMenu() {
+    if (endedScreenTimeout) clearTimeout(endedScreenTimeout);
+    endedScreenTimeout = null;
+    gameState.isPlaying = false;
+    gameState.isPaused = false;
+    gameState.isResumeCountdown = false;
+    gameScreen.classList.remove('active');
+    pauseOverlay.classList.remove('active');
+    pauseOverlay.classList.remove('countdown-active');
+    resultsScreen.classList.remove('active');
+    endedScreen.classList.remove('active');
+    menuScreen.classList.add('active');
+}
+
+function handleKeyPress(e) {
+    if (!gameState.isPlaying) return;
     const key = e.key.toLowerCase();
+    if (key === 'escape' || key === 'p') {
+        e.preventDefault();
+        if (!gameState.isPaused) pauseGame();
+        return;
+    }
     const laneIndex = LANE_KEYS.indexOf(key);
+    if (gameState.isPaused || gameState.isResumeCountdown ||
+        gameState.inCountdown || e.repeat) {
+        if ((gameState.isPaused || gameState.isResumeCountdown) && laneIndex !== -1) {
+            e.preventDefault();
+            gameState.heldLanes.add(laneIndex);
+        }
+        return;
+    }
 
     if (laneIndex !== -1) {
         e.preventDefault();
+        gameState.heldLanes.add(laneIndex);
         if (gameState.activeHolds.has(laneIndex)) {
             resumeHold(laneIndex);
             return;
@@ -170,6 +373,9 @@ function handleKeyPress(e) {
 
 function handleKeyRelease(e) {
     const laneIndex = LANE_KEYS.indexOf(e.key.toLowerCase());
+    if (laneIndex === -1) return;
+    gameState.heldLanes.delete(laneIndex);
+    if (gameState.isPaused || gameState.isResumeCountdown) return;
     if (laneIndex !== -1 && gameState.activeHolds.has(laneIndex)) {
         e.preventDefault();
         releaseHold(laneIndex);
@@ -294,31 +500,33 @@ async function updateGameState(dt) {
             body: JSON.stringify({ dt: dt })
         });
 
-        const data = await response.json();
-        gameState.score = data.score;
-        gameState.combo = data.combo;
-        gameState.gameOver = data.game_over;
-        for (const noteId of data.missed_note_ids) {
-            gameState.hitNotes.add(noteId);
-            updateJudgmentCount('MISS');
-            recordNoteJudgment(noteId, 'MISS');
-        }
-        gameState.perfectCount += data.hold_tick_hits;
-        gameState.missCount += data.hold_tick_misses;
-        for (const hold of data.completed_holds) {
-            gameState.activeHolds.delete(hold.lane);
-            gameState.hitNotes.add(hold.note_id);
-            updateJudgmentCount(hold.judgment);
-            recordNoteJudgment(hold.note_id, hold.judgment);
-        }
-        gameState.maxCombo = Math.max(gameState.maxCombo, gameState.combo);
-
-        updateGameUI();
+        applyGameUpdate(await response.json());
     } catch (error) {
         console.error('Error updating game state:', error);
     } finally {
         updatePending = false;
     }
+}
+
+function applyGameUpdate(data) {
+    gameState.score = data.score;
+    gameState.combo = data.combo;
+    gameState.gameOver = data.game_over;
+    for (const noteId of data.missed_note_ids) {
+        gameState.hitNotes.add(noteId);
+        updateJudgmentCount('MISS');
+        recordNoteJudgment(noteId, 'MISS');
+    }
+    gameState.perfectCount += data.hold_tick_hits;
+    gameState.missCount += data.hold_tick_misses;
+    for (const hold of data.completed_holds) {
+        gameState.activeHolds.delete(hold.lane);
+        gameState.hitNotes.add(hold.note_id);
+        updateJudgmentCount(hold.judgment);
+        recordNoteJudgment(hold.note_id, hold.judgment);
+    }
+    gameState.maxCombo = Math.max(gameState.maxCombo, gameState.combo);
+    updateGameUI();
 }
 
 async function showResults() {
@@ -368,6 +576,18 @@ function updateGameUI() {
 }
 
 function gameLoop(now) {
+    if (gameState.isResumeCountdown) {
+        const remaining = Math.max(0, gameState.resumeCountdownEndsAt - now);
+        resumeCountdown.textContent = Math.max(1, Math.ceil(remaining / 1000));
+        if (remaining === 0) finishResumeCountdown();
+        requestAnimationFrame(gameLoop);
+        return;
+    }
+    if (gameState.isPaused) {
+        requestAnimationFrame(gameLoop);
+        return;
+    }
+
     if (!gameState.startTime && gameState.isPlaying) {
         gameState.startTime = now;
     }

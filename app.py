@@ -7,6 +7,7 @@ from flask import Flask, render_template, jsonify, request
 from flask_cors import CORS
 import json
 import math
+import pygame
 import time
 from main import BeatMap, GameState, Difficulty, JudgmentType, LANE_KEYS
 
@@ -116,6 +117,80 @@ def _finish_hold(game_state, hold, current_beat):
     }
 
 
+def _session_elapsed(session_data):
+    now = session_data['paused_at']
+    if now is None:
+        now = time.time()
+    return max(
+        0,
+        now - session_data['creation_time'] - session_data['paused_seconds'],
+    )
+
+
+def _advance_game_session(session_data, dt):
+    game_state = session_data['state']
+    elapsed = _session_elapsed(session_data)
+    in_countdown = elapsed < GAME_START_COUNTDOWN
+    active_hold_note_ids = {
+        hold['note_id'] for hold in session_data['active_holds'].values()
+    }
+    unplayed_before_update = {
+        note_id for note_id, note in enumerate(game_state.beatmap.notes)
+        if not note.is_hit and note_id not in active_hold_note_ids
+    }
+    if not in_countdown:
+        target_beat = (
+            elapsed - GAME_START_COUNTDOWN
+        ) / game_state.beatmap.beat_duration
+        game_state.start_time = (
+            pygame.time.get_ticks() / 1000
+            - target_beat * game_state.beatmap.beat_duration
+        )
+        for note_id in active_hold_note_ids:
+            game_state.beatmap.notes[note_id].is_hit = True
+        game_state.update(dt)
+        for note_id in active_hold_note_ids:
+            game_state.beatmap.notes[note_id].is_hit = False
+
+    completed_holds = []
+    hold_tick_hits = 0
+    hold_tick_misses = 0
+    if not in_countdown:
+        for lane, hold in list(session_data['active_holds'].items()):
+            tick_hits, tick_misses = _process_hold_ticks(
+                game_state,
+                hold,
+                game_state.current_beat,
+            )
+            hold_tick_hits += tick_hits
+            hold_tick_misses += tick_misses
+
+            if game_state.current_beat >= hold['end_beat'] + 0.3:
+                completed_holds.append(
+                    _finish_hold(game_state, hold, game_state.current_beat)
+                )
+                del session_data['active_holds'][lane]
+
+    missed_note_ids = [
+        note_id for note_id in unplayed_before_update
+        if game_state.beatmap.notes[note_id].judgment == JudgmentType.MISS
+    ]
+    return {
+        'combo': game_state.combo,
+        'score': game_state.score,
+        'game_over': game_state.game_over and not session_data['active_holds'],
+        'missed_note_ids': missed_note_ids,
+        'completed_holds': completed_holds,
+        'hold_tick_hits': hold_tick_hits,
+        'hold_tick_misses': hold_tick_misses,
+        'in_countdown': in_countdown,
+        'countdown_remaining': max(0, GAME_START_COUNTDOWN - elapsed),
+        'elapsed_seconds': elapsed,
+        'current_beat': game_state.current_beat,
+        'paused': False,
+    }
+
+
 @app.route('/')
 def index():
     """Serve the main game page"""
@@ -147,7 +222,6 @@ def create_game():
     session_counter += 1
     
     game_state = GameState(difficulty_map.get(difficulty, Difficulty.NORMAL))
-    game_state.start_time += GAME_START_COUNTDOWN
     hold_end_beats = _hold_note_end_beats(
         game_state.beatmap.notes,
         game_state.difficulty,
@@ -157,6 +231,8 @@ def create_game():
     game_sessions[session_id] = {
         'state': game_state,
         'creation_time': time.time(),
+        'paused_at': None,
+        'paused_seconds': 0,
         'hold_end_beats': hold_end_beats,
         'active_holds': {},
     }
@@ -199,9 +275,12 @@ def handle_hit(session_id):
     
     session_data = game_sessions[session_id]
     game_state = session_data['state']
+
+    if session_data['paused_at'] is not None:
+        return jsonify({'error': 'Game is paused'}), 423
     
     # Calculate elapsed time since game creation
-    elapsed = time.time() - session_data['creation_time']
+    elapsed = _session_elapsed(session_data)
     
     # Ignore hits during countdown
     if elapsed < GAME_START_COUNTDOWN:
@@ -317,6 +396,8 @@ def release_hold(session_id):
         return jsonify({'error': 'Invalid current beat'}), 400
 
     session_data = game_sessions[session_id]
+    if session_data['paused_at'] is not None:
+        return jsonify({'error': 'Game is paused'}), 423
     hold = session_data['active_holds'].get(lane)
     if hold is None:
         return jsonify({'error': 'No active hold in this lane'}), 404
@@ -339,6 +420,64 @@ def release_hold(session_id):
     })
 
 
+@app.route('/api/game/<session_id>/pause', methods=['POST'])
+def pause_game(session_id):
+    if session_id not in game_sessions:
+        return jsonify({'error': 'Session not found'}), 404
+
+    session_data = game_sessions[session_id]
+    if session_data['paused_at'] is None:
+        update = _advance_game_session(session_data, 0.1)
+        session_data['paused_at'] = time.time()
+        for hold in session_data['active_holds'].values():
+            hold['pressed'] = False
+    else:
+        game_state = session_data['state']
+        elapsed = _session_elapsed(session_data)
+        update = {
+            'combo': game_state.combo,
+            'score': game_state.score,
+            'game_over': game_state.game_over and not session_data['active_holds'],
+            'missed_note_ids': [],
+            'completed_holds': [],
+            'hold_tick_hits': 0,
+            'hold_tick_misses': 0,
+            'in_countdown': elapsed < GAME_START_COUNTDOWN,
+            'countdown_remaining': max(0, GAME_START_COUNTDOWN - elapsed),
+            'current_beat': game_state.current_beat,
+            'paused': True,
+        }
+
+    update['paused'] = True
+    update['elapsed_seconds'] = _session_elapsed(session_data)
+    return jsonify(update)
+
+
+@app.route('/api/game/<session_id>/resume', methods=['POST'])
+def resume_game(session_id):
+    if session_id not in game_sessions:
+        return jsonify({'error': 'Session not found'}), 404
+
+    session_data = game_sessions[session_id]
+    paused_at = session_data['paused_at']
+    if paused_at is None:
+        return jsonify({'error': 'Game is not paused'}), 409
+
+    pause_duration = max(0, time.time() - paused_at)
+    session_data['paused_seconds'] += pause_duration
+    session_data['paused_at'] = None
+    elapsed = _session_elapsed(session_data)
+    return jsonify({
+        'paused': False,
+        'elapsed_seconds': elapsed,
+        'current_beat': max(
+            0,
+            (elapsed - GAME_START_COUNTDOWN) /
+                session_data['state'].beatmap.beat_duration,
+        ),
+    })
+
+
 @app.route('/api/game/<session_id>/update', methods=['POST'])
 def update_game(session_id):
     """Update game state"""
@@ -346,64 +485,27 @@ def update_game(session_id):
         return jsonify({'error': 'Session not found'}), 404
     
     session_data = game_sessions[session_id]
-    game_state = session_data['state']
-    
-    # Calculate elapsed time since game creation
-    elapsed = time.time() - session_data['creation_time']
-    in_countdown = elapsed < GAME_START_COUNTDOWN
-    
     data = request.json
-    
-    dt = data.get('dt', 0.016)  # Delta time in seconds
-    
-    # Only update game state after countdown finishes
-    active_hold_note_ids = {
-        hold['note_id'] for hold in session_data['active_holds'].values()
-    }
-    unplayed_before_update = {
-        note_id for note_id, note in enumerate(game_state.beatmap.notes)
-        if not note.is_hit and note_id not in active_hold_note_ids
-    }
-    if not in_countdown:
-        for note_id in active_hold_note_ids:
-            game_state.beatmap.notes[note_id].is_hit = True
-        game_state.update(dt)
-        for note_id in active_hold_note_ids:
-            game_state.beatmap.notes[note_id].is_hit = False
-    completed_holds = []
-    hold_tick_hits = 0
-    hold_tick_misses = 0
-    if not in_countdown:
-        for lane, hold in list(session_data['active_holds'].items()):
-            tick_hits, tick_misses = _process_hold_ticks(
-                game_state,
-                hold,
-                game_state.current_beat,
-            )
-            hold_tick_hits += tick_hits
-            hold_tick_misses += tick_misses
+    dt = data.get('dt', 0.016)
+    if session_data['paused_at'] is not None:
+        elapsed = _session_elapsed(session_data)
+        game_state = session_data['state']
+        return jsonify({
+            'combo': game_state.combo,
+            'score': game_state.score,
+            'game_over': game_state.game_over and not session_data['active_holds'],
+            'missed_note_ids': [],
+            'completed_holds': [],
+            'hold_tick_hits': 0,
+            'hold_tick_misses': 0,
+            'in_countdown': elapsed < GAME_START_COUNTDOWN,
+            'countdown_remaining': max(0, GAME_START_COUNTDOWN - elapsed),
+            'elapsed_seconds': elapsed,
+            'current_beat': game_state.current_beat,
+            'paused': True,
+        })
 
-            if game_state.current_beat >= hold['end_beat'] + 0.3:
-                completed_holds.append(
-                    _finish_hold(game_state, hold, game_state.current_beat)
-                )
-                del session_data['active_holds'][lane]
-    missed_note_ids = [
-        note_id for note_id in unplayed_before_update
-        if game_state.beatmap.notes[note_id].judgment == JudgmentType.MISS
-    ]
-    
-    return jsonify({
-        'combo': game_state.combo,
-        'score': game_state.score,
-        'game_over': game_state.game_over and not session_data['active_holds'],
-        'missed_note_ids': missed_note_ids,
-        'completed_holds': completed_holds,
-        'hold_tick_hits': hold_tick_hits,
-        'hold_tick_misses': hold_tick_misses,
-        'in_countdown': in_countdown,
-        'countdown_remaining': max(0, GAME_START_COUNTDOWN - elapsed),
-    })
+    return jsonify(_advance_game_session(session_data, dt))
 
 
 @app.route('/api/game/<session_id>/results', methods=['GET'])
