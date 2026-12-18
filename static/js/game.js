@@ -372,6 +372,9 @@ function handleKeyPress(e) {
         return;
     }
     const laneIndex = LANE_KEYS.indexOf(key);
+    if (laneIndex !== -1 && !e.repeat) {
+        gameState.lanePressTime[laneIndex] = 0.14;
+    }
     if (gameState.isPaused || gameState.isResumeCountdown ||
         gameState.inCountdown || e.repeat) {
         if ((gameState.isPaused || gameState.isResumeCountdown) && laneIndex !== -1) {
@@ -388,7 +391,6 @@ function handleKeyPress(e) {
             resumeHold(laneIndex);
             return;
         }
-        gameState.lanePressTime[laneIndex] = 0.1;
         handleNoteHit(laneIndex);
     }
 }
@@ -856,33 +858,102 @@ function drawPerspectiveLane() {
     ctx.lineTo(bottomRight, HIT_ZONE_Y);
     ctx.stroke();
 
-    ctx.shadowBlur = 18;
-    ctx.strokeStyle = '#d9a8ff';
-    ctx.lineWidth = 4;
+    const barTopY = HIT_ZONE_Y;
+    const barBottomY = HIT_ZONE_Y + 54;
+    const barTopLeft = laneBoundsAt(0, barTopY).left;
+    const barTopRight = laneBoundsAt(LANE_COUNT - 1, barTopY).right;
+    const barBottomLeft = laneBoundsAt(0, barBottomY).left;
+    const barBottomRight = laneBoundsAt(LANE_COUNT - 1, barBottomY).right;
+
     ctx.beginPath();
-    ctx.moveTo(bottomLeft, HIT_ZONE_Y);
-    ctx.lineTo(bottomRight, HIT_ZONE_Y);
+    ctx.moveTo(barTopLeft, barTopY);
+    ctx.lineTo(barTopRight, barTopY);
+    ctx.lineTo(barBottomRight, barBottomY);
+    ctx.lineTo(barBottomLeft, barBottomY);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(11, 9, 18, 0.92)';
+    ctx.fill();
+    ctx.save();
+    ctx.shadowColor = '#b55cff';
+    ctx.shadowBlur = 24;
+    ctx.strokeStyle = 'rgba(218, 169, 255, 0.98)';
+    ctx.lineWidth = 5;
     ctx.stroke();
     ctx.restore();
 
     for (let lane = 0; lane < LANE_COUNT; lane++) {
-        const center = laneCenterAt(lane, HIT_ZONE_Y + 45);
-        const padWidth = laneWidthAt(HIT_ZONE_Y + 45) / LANE_COUNT * 0.48;
-        const padHeight = 42;
-        const padY = HIT_ZONE_Y + 18;
-        ctx.fillStyle = gameState.lanePressTime[lane] > 0
-            ? 'rgba(165, 31, 32, 0.88)'
-            : 'rgba(9, 9, 14, 0.9)';
-        ctx.strokeStyle = 'rgba(192, 133, 255, 0.65)';
-        ctx.lineWidth = 1;
-        ctx.fillRect(center - padWidth / 2, padY, padWidth, padHeight);
-        ctx.strokeRect(center - padWidth / 2, padY, padWidth, padHeight);
-        ctx.fillStyle = '#eee5f5';
-        ctx.font = 'bold 22px Courier New';
+        const topBounds = laneBoundsAt(lane, barTopY);
+        const bottomBounds = laneBoundsAt(lane, barBottomY);
+        const topLeft = topBounds.left;
+        const topRight = topBounds.right;
+        const bottomLeft = bottomBounds.left;
+        const bottomRight = bottomBounds.right;
+        const isPressed = gameState.lanePressTime[lane] > 0 ||
+            gameState.heldLanes.has(lane);
+
+        ctx.beginPath();
+        ctx.moveTo(topLeft, barTopY);
+        ctx.lineTo(topRight, barTopY);
+        ctx.lineTo(bottomRight, barBottomY);
+        ctx.lineTo(bottomLeft, barBottomY);
+        ctx.closePath();
+
+        if (isPressed) {
+            const flash = ctx.createLinearGradient(
+                (topLeft + bottomLeft) / 2,
+                barTopY,
+                (topRight + bottomRight) / 2,
+                barBottomY,
+            );
+            flash.addColorStop(0, 'rgba(239, 213, 255, 0.98)');
+            flash.addColorStop(0.35, 'rgba(184, 93, 255, 0.96)');
+            flash.addColorStop(1, 'rgba(112, 42, 180, 0.92)');
+            ctx.fillStyle = flash;
+            ctx.save();
+            ctx.shadowColor = '#dfafff';
+            ctx.shadowBlur = 32;
+            ctx.fill();
+            ctx.restore();
+        } else {
+            ctx.fillStyle = lane % 2 === 0
+                ? 'rgba(30, 23, 43, 0.72)'
+                : 'rgba(20, 18, 31, 0.78)';
+            ctx.fill();
+        }
+
+        if (lane > 0) {
+            ctx.beginPath();
+            ctx.moveTo(topLeft, barTopY);
+            ctx.lineTo(bottomLeft, barBottomY);
+            ctx.strokeStyle = 'rgba(221, 185, 255, 0.92)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        const center = (topLeft + topRight + bottomLeft + bottomRight) / 4;
+        const labelY = (barTopY + barBottomY) / 2 + 2;
+        ctx.fillStyle = isPressed ? '#ffffff' : 'rgba(239, 229, 247, 0.88)';
+        ctx.font = 'bold 20px Courier New';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(LANE_KEYS[lane].toUpperCase(), center, padY + padHeight / 2);
+        ctx.shadowColor = isPressed ? '#ffffff' : '#b55cff';
+        ctx.shadowBlur = isPressed ? 14 : 6;
+        ctx.fillText(LANE_KEYS[lane].toUpperCase(), center, labelY);
+        ctx.shadowBlur = 0;
     }
+
+    ctx.save();
+    ctx.strokeStyle = 'rgba(218, 169, 255, 0.98)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(barTopLeft, barTopY);
+    ctx.lineTo(barTopRight, barTopY);
+    ctx.moveTo(barBottomLeft, barBottomY);
+    ctx.lineTo(barBottomRight, barBottomY);
+    ctx.stroke();
+    ctx.restore();
+    ctx.restore();
+
 }
 
 function drawBandBackground() {
