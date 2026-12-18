@@ -31,20 +31,60 @@ SONG_PATTERNS = {
         'echo_phases': (),
         'echo_lane_offset': 1,
     },
+    'violet-afterimage': {
+        'lane_map': (1, 0, 3, 2),
+        'echo_phases': (1,),
+        'echo_lane_offset': 2,
+    },
+    'offline-forever': {
+        'lane_map': (2, 1, 3, 0),
+        'echo_phases': (0, 2),
+        'echo_lane_offset': 3,
+    },
     'chrome-angel': {
         'lane_map': (1, 0, 3, 2),
         'echo_phases': (2,),
         'echo_lane_offset': 2,
+    },
+    'velvet-riot': {
+        'lane_map': (2, 0, 1, 3),
+        'echo_phases': (1, 3),
+        'echo_lane_offset': 1,
+    },
+    'leather-lightning': {
+        'lane_map': (3, 1, 0, 2),
+        'echo_phases': (0, 2),
+        'echo_lane_offset': 3,
     },
     'starlight-signal': {
         'lane_map': (2, 3, 0, 1),
         'echo_phases': (0, 1),
         'echo_lane_offset': 1,
     },
+    'neon-halo': {
+        'lane_map': (1, 3, 2, 0),
+        'echo_phases': (0, 3),
+        'echo_lane_offset': 2,
+    },
+    'pixel-heartbeat': {
+        'lane_map': (3, 0, 2, 1),
+        'echo_phases': (1, 2),
+        'echo_lane_offset': 3,
+    },
     'sugar-reverie': {
         'lane_map': (3, 2, 1, 0),
         'echo_phases': (3,),
         'echo_lane_offset': 1,
+    },
+    'porcelain-parade': {
+        'lane_map': (0, 2, 1, 3),
+        'echo_phases': (1,),
+        'echo_lane_offset': 3,
+    },
+    'ribbon-waltz': {
+        'lane_map': (1, 3, 0, 2),
+        'echo_phases': (0, 2),
+        'echo_lane_offset': 2,
     },
 }
 

@@ -54,72 +54,120 @@
             </nav>
         </div>
 
-        <div id="library-screen" class="screen">
+        <div id="library-screen" class="screen" data-era="emo">
             <div class="grain"></div>
             <div class="menu-content library-content">
                 <header class="band-header">
                     <div class="band-mark">S/D</div>
                     <div>
-                        <p class="eyebrow">SHINE OR DIE · DEMO SHELF</p>
+                        <p class="eyebrow">SHINE OR DIE · RECORD SELECT</p>
                         <h1>THE <span>LIBRARY</span></h1>
+                        <p id="library-era-kicker" class="library-era-kicker">2000s EMO SETLIST</p>
                     </div>
                     <button class="text-button back-button" type="button" data-screen="title-screen">← BACK TO COVER</button>
                 </header>
 
-                <section class="track-shelf" aria-label="Choose a placeholder track">
-                    <div class="shelf-heading">
-                        <p class="section-label">CHOOSE A RECORD</p>
-                        <p class="shelf-note">DEMO TRACKS · GENERATED BEATMAPS · NO AUDIO YET</p>
-                    </div>
-                    <div class="track-grid">
-                        <button class="track-card active" type="button" data-song-id="static-hearts" data-era="emo">
-                            <span class="track-art track-art-emo">01</span>
-                            <span class="track-info"><b>Static Hearts</b><small>2000s EMO · PLACEHOLDER</small></span>
-                            <span class="track-check" aria-hidden="true">●</span>
-                        </button>
-                        <button class="track-card" type="button" data-song-id="chrome-angel" data-era="glam">
-                            <span class="track-art track-art-glam">02</span>
-                            <span class="track-info"><b>Chrome Angel</b><small>GLAM METAL · PLACEHOLDER</small></span>
-                            <span class="track-check" aria-hidden="true">●</span>
-                        </button>
-                        <button class="track-card" type="button" data-song-id="starlight-signal" data-era="kpop">
-                            <span class="track-art track-art-kpop">03</span>
-                            <span class="track-info"><b>Starlight Signal</b><small>K-POP IDOL · PLACEHOLDER</small></span>
-                            <span class="track-check" aria-hidden="true">●</span>
-                        </button>
-                        <button class="track-card" type="button" data-song-id="sugar-reverie" data-era="lolita">
-                            <span class="track-art track-art-lolita">04</span>
-                            <span class="track-info"><b>Sugar Reverie</b><small>LOLITA POP · PLACEHOLDER</small></span>
-                            <span class="track-check" aria-hidden="true">●</span>
-                        </button>
-                    </div>
-                </section>
+                <nav class="library-era-tabs" aria-label="Choose a music section">
+                    <button class="library-era-button" type="button" data-era="emo" aria-pressed="true"><span>01</span>EMO</button>
+                    <button class="library-era-button" type="button" data-era="lolita" aria-pressed="false"><span>02</span>LOLITA</button>
+                    <button class="library-era-button" type="button" data-era="glam" aria-pressed="false"><span>03</span>GLAM METAL</button>
+                    <button class="library-era-button" type="button" data-era="kpop" aria-pressed="false"><span>04</span>K-POP</button>
+                </nav>
 
-                <div class="menu-layout library-controls">
-                    <section class="menu-main">
-                        <p class="subtitle">Pick the difficulty. Make it yours.</p>
+                <div class="library-layout">
+                    <section class="track-shelf" aria-label="Choose a track">
+                        <div class="shelf-heading">
+                            <p class="section-label">CHOOSE A TRACK</p>
+                            <p id="shelf-note" class="shelf-note">3 TRACKS · GENERATED BEATMAPS · NO AUDIO</p>
+                        </div>
+                        <div class="track-grid">
+                            <button class="track-card active" type="button" data-song-id="static-hearts" data-era="emo" data-number="01" data-description="Late-night posts, loud guitars, and a chorus that hits too close." aria-pressed="true">
+                                <span class="track-art track-art-emo">01</span>
+                                <span class="track-info"><b>Static Hearts</b><small>2000s EMO · ORIGINAL PATTERN</small></span>
+                                <span class="track-check" aria-hidden="true">●</span>
+                            </button>
+                            <button class="track-card" type="button" data-song-id="violet-afterimage" data-era="emo" data-number="02" data-description="A bruised, fast-moving pattern for the last song of the night." aria-pressed="false">
+                                <span class="track-art track-art-emo">02</span>
+                                <span class="track-info"><b>Violet Afterimage</b><small>2000s EMO · ORIGINAL PATTERN</small></span>
+                                <span class="track-check" aria-hidden="true">●</span>
+                            </button>
+                            <button class="track-card" type="button" data-song-id="offline-forever" data-era="emo" data-number="03" data-description="A jagged stream of notes from a profile left open too long." aria-pressed="false">
+                                <span class="track-art track-art-emo">03</span>
+                                <span class="track-info"><b>Offline Forever</b><small>2000s EMO · ORIGINAL PATTERN</small></span>
+                                <span class="track-check" aria-hidden="true">●</span>
+                            </button>
+
+                            <button class="track-card" type="button" data-song-id="sugar-reverie" data-era="lolita" data-number="01" data-description="A sugar-rush waltz wrapped in lace, ribbons, and soft color." aria-pressed="false">
+                                <span class="track-art track-art-lolita">01</span>
+                                <span class="track-info"><b>Sugar Reverie</b><small>LOLITA POP · ORIGINAL PATTERN</small></span>
+                                <span class="track-check" aria-hidden="true">●</span>
+                            </button>
+                            <button class="track-card" type="button" data-song-id="porcelain-parade" data-era="lolita" data-number="02" data-description="A delicate parade with a sweet pulse and a sharp little turn." aria-pressed="false">
+                                <span class="track-art track-art-lolita">02</span>
+                                <span class="track-info"><b>Porcelain Parade</b><small>LOLITA POP · ORIGINAL PATTERN</small></span>
+                                <span class="track-check" aria-hidden="true">●</span>
+                            </button>
+                            <button class="track-card" type="button" data-song-id="ribbon-waltz" data-era="lolita" data-number="03" data-description="A swirling three-lane dance with a final ribbon of notes." aria-pressed="false">
+                                <span class="track-art track-art-lolita">03</span>
+                                <span class="track-info"><b>Ribbon Waltz</b><small>LOLITA POP · ORIGINAL PATTERN</small></span>
+                                <span class="track-check" aria-hidden="true">●</span>
+                            </button>
+
+                            <button class="track-card" type="button" data-song-id="chrome-angel" data-era="glam" data-number="01" data-description="Big hair and bigger riffs under a red-hot spotlight." aria-pressed="false">
+                                <span class="track-art track-art-glam">01</span>
+                                <span class="track-info"><b>Chrome Angel</b><small>GLAM METAL · ORIGINAL PATTERN</small></span>
+                                <span class="track-check" aria-hidden="true">●</span>
+                            </button>
+                            <button class="track-card" type="button" data-song-id="velvet-riot" data-era="glam" data-number="02" data-description="A velvet-draped strut that breaks into a hard-edged solo." aria-pressed="false">
+                                <span class="track-art track-art-glam">02</span>
+                                <span class="track-info"><b>Velvet Riot</b><small>GLAM METAL · ORIGINAL PATTERN</small></span>
+                                <span class="track-check" aria-hidden="true">●</span>
+                            </button>
+                            <button class="track-card" type="button" data-song-id="leather-lightning" data-era="glam" data-number="03" data-description="Fast chrome riffs and explosive changes across the lanes." aria-pressed="false">
+                                <span class="track-art track-art-glam">03</span>
+                                <span class="track-info"><b>Leather Lightning</b><small>GLAM METAL · ORIGINAL PATTERN</small></span>
+                                <span class="track-check" aria-hidden="true">●</span>
+                            </button>
+
+                            <button class="track-card" type="button" data-song-id="starlight-signal" data-era="kpop" data-number="01" data-description="Bright stage lights and a clean, high-energy synth pulse." aria-pressed="false">
+                                <span class="track-art track-art-kpop">01</span>
+                                <span class="track-info"><b>Starlight Signal</b><small>K-POP IDOL · ORIGINAL PATTERN</small></span>
+                                <span class="track-check" aria-hidden="true">●</span>
+                            </button>
+                            <button class="track-card" type="button" data-song-id="neon-halo" data-era="kpop" data-number="02" data-description="A sparkling hook with syncopated steps for the chorus." aria-pressed="false">
+                                <span class="track-art track-art-kpop">02</span>
+                                <span class="track-info"><b>Neon Halo</b><small>K-POP IDOL · ORIGINAL PATTERN</small></span>
+                                <span class="track-check" aria-hidden="true">●</span>
+                            </button>
+                            <button class="track-card" type="button" data-song-id="pixel-heartbeat" data-era="kpop" data-number="03" data-description="A playful electro-pop burst with a steady, bright beat." aria-pressed="false">
+                                <span class="track-art track-art-kpop">03</span>
+                                <span class="track-info"><b>Pixel Heartbeat</b><small>K-POP IDOL · ORIGINAL PATTERN</small></span>
+                                <span class="track-check" aria-hidden="true">●</span>
+                            </button>
+                        </div>
+                    </section>
+
+                    <aside class="track-detail" aria-label="Selected track details" aria-live="polite">
+                        <div id="selected-track-art" class="selected-track-art track-art-emo" aria-hidden="true">
+                            <span id="selected-track-number">01</span>
+                            <span class="selected-art-mark">S/D · SIDE A</span>
+                        </div>
+                        <div class="track-detail-copy">
+                            <p id="selected-track-genre" class="section-label">2000s EMO</p>
+                            <h2 id="selected-track-title">Static Hearts</h2>
+                            <p id="selected-track-description">Late-night posts, loud guitars, and a chorus that hits too close.</p>
+                            <p class="track-detail-status">GENERATED PATTERN <span>·</span> NO AUDIO YET</p>
+                        </div>
                         <div class="difficulty-selector">
-                            <p class="section-label">CHOOSE YOUR DIFFICULTY</p>
+                            <p class="section-label">CHOOSE DIFFICULTY</p>
                             <div class="difficulty-buttons">
                                 <button class="difficulty-btn" data-difficulty="EASY" type="button"><span>01</span>EASY</button>
                                 <button class="difficulty-btn active" data-difficulty="NORMAL" type="button"><span>02</span>NORMAL</button>
                                 <button class="difficulty-btn" data-difficulty="HARD" type="button"><span>03</span>HARD</button>
                             </div>
                         </div>
-                        <button id="start-btn" class="btn btn-primary">PLAY SELECTED TRACK <b>→</b></button>
-                    </section>
-
-                    <aside class="instructions">
-                        <p class="section-label">THE SETLIST</p>
-                        <ol>
-                            <li><strong>D F J K</strong><span>hit the matching lanes</span></li>
-                            <li><strong>THE LINE</strong><span>time each note</span></li>
-                            <li><strong>RED TRAIL</strong><span>hold, then release</span></li>
-                            <li><strong>DEMO</strong><span>each record has its own pattern</span></li>
-                        </ol>
-                        <div class="key-strip" aria-hidden="true">
-                            <span>D</span><span>F</span><span>J</span><span>K</span>
-                        </div>
+                        <button id="start-btn" class="btn btn-primary" type="button">PLAY SELECTED TRACK <b>→</b></button>
+                        <p class="track-detail-note">D F J K <span>·</span> Hit each note as it reaches the line.</p>
                     </aside>
                 </div>
             </div>

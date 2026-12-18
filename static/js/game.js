@@ -157,8 +157,22 @@ const endedMenuBtn = document.getElementById('ended-menu-btn');
 const difficultyBtns = document.querySelectorAll('.difficulty-btn');
 const trackCards = document.querySelectorAll('.track-card');
 const themeButtons = document.querySelectorAll('.theme-button');
+const libraryEraButtons = document.querySelectorAll('.library-era-button');
+const libraryEraKicker = document.getElementById('library-era-kicker');
+const shelfNote = document.getElementById('shelf-note');
+const selectedTrackArt = document.getElementById('selected-track-art');
+const selectedTrackNumber = document.getElementById('selected-track-number');
+const selectedTrackGenre = document.getElementById('selected-track-genre');
+const selectedTrackTitle = document.getElementById('selected-track-title');
+const selectedTrackDescription = document.getElementById('selected-track-description');
 let selectedSongId = 'static-hearts';
 let titleEraIndex = 0;
+const selectedSongsByEra = {
+    emo: 'static-hearts',
+    lolita: 'sugar-reverie',
+    glam: 'chrome-angel',
+    kpop: 'starlight-signal',
+};
 let endedScreenTimeout = null;
 let finaleScreenTimeout = null;
 
@@ -202,6 +216,12 @@ function setupEventListeners() {
         });
     });
 
+    libraryEraButtons.forEach(button => {
+        button.addEventListener('click', () => {
+            selectTheme(button.dataset.era);
+        });
+    });
+
     autoCycleSetting.addEventListener('change', () => {
         gameState.titleThemeAuto = autoCycleSetting.checked;
     });
@@ -211,7 +231,7 @@ function setupEventListeners() {
 
     trackCards.forEach(card => {
         card.addEventListener('click', () => {
-            selectTheme(card.dataset.era);
+            selectTrack(card);
         });
     });
 
@@ -249,27 +269,63 @@ function setupEventListeners() {
 
 function applyTitleEra(index) {
     const era = TITLE_ERAS[index];
+    if (!era) return;
+
     titleScreen.dataset.era = era.id;
+    libraryScreen.dataset.era = era.id;
     titleEraNumber.textContent = `${String(index + 1).padStart(2, '0')} / 04`;
     titleEraLabel.textContent = `${era.primary} ${era.secondary} · SELECTED THEME`;
     titleEraTagline.textContent = era.tagline;
     sleeveEraName.textContent = era.coverTitle;
     sleeveEraCaption.textContent = era.coverCaption;
     sleeveEraNote.textContent = era.coverNote;
+    libraryEraKicker.textContent = `${era.primary} ${era.secondary} SETLIST`;
     themeButtons.forEach(button => {
         button.setAttribute('aria-pressed', String(button.dataset.era === era.id));
     });
+    libraryEraButtons.forEach(button => {
+        button.setAttribute('aria-pressed', String(button.dataset.era === era.id));
+    });
+
+    const eraTracks = Array.from(trackCards).filter(card => card.dataset.era === era.id);
+    trackCards.forEach(card => {
+        card.hidden = card.dataset.era !== era.id;
+    });
+    shelfNote.textContent = `${eraTracks.length} TRACKS · GENERATED BEATMAPS · NO AUDIO`;
+    const selectedTrack = eraTracks.find(
+        card => card.dataset.songId === selectedSongsByEra[era.id],
+    ) || eraTracks[0];
+    if (selectedTrack) selectTrack(selectedTrack);
 }
 
 function selectTheme(eraId) {
     const eraIndex = TITLE_ERAS.findIndex(era => era.id === eraId);
-    const matchingTrack = Array.from(trackCards).find(card => card.dataset.era === eraId);
-    if (eraIndex === -1 || !matchingTrack) return;
+    if (eraIndex === -1) return;
 
-    trackCards.forEach(card => card.classList.toggle('active', card === matchingTrack));
-    selectedSongId = matchingTrack.dataset.songId;
     titleEraIndex = eraIndex;
     applyTitleEra(titleEraIndex);
+}
+
+function selectTrack(card) {
+    if (card.hidden) return;
+
+    const era = TITLE_ERAS.find(item => item.id === card.dataset.era);
+    const title = card.querySelector('.track-info b');
+    const description = card.dataset.description;
+    if (!era || !title || !description) return;
+
+    trackCards.forEach(track => {
+        const isSelected = track === card;
+        track.classList.toggle('active', isSelected);
+        track.setAttribute('aria-pressed', String(isSelected));
+    });
+    selectedSongId = card.dataset.songId;
+    selectedSongsByEra[era.id] = selectedSongId;
+    selectedTrackArt.className = `selected-track-art track-art-${era.id}`;
+    selectedTrackNumber.textContent = card.dataset.number;
+    selectedTrackGenre.textContent = card.querySelector('.track-info small').textContent.split(' · ')[0];
+    selectedTrackTitle.textContent = title.textContent;
+    selectedTrackDescription.textContent = description;
 }
 
 function updateRecordDisclosure() {
