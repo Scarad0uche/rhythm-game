@@ -880,6 +880,16 @@ body {
     background-size: auto, 13px 13px;
 }
 
+#title-screen[data-era="emo"] .grain {
+    opacity: 0.72;
+    background: url("../images/emo-skull-pattern.svg") 0 0 / 60px 60px repeat;
+}
+
+#title-screen[data-era="lolita"] .grain {
+    opacity: 0.72;
+    background: url("../images/lolita-heart-pattern.svg") 0 0 / 72px 72px repeat;
+}
+
 #library-screen,
 #results-screen,
 #finale-screen,
