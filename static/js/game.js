@@ -37,15 +37,6 @@ const TITLE_ERAS = [
         coverCaption: 'GLAM METAL · SIDE A',
         coverNote: 'LOUD RIFFS / BIG HAIR',
     },
-    {
-        id: 'kpop',
-        primary: 'K-POP',
-        secondary: 'IDOL',
-        tagline: 'Bright lights. Perfect timing. Your moment starts now.',
-        coverTitle: 'STARLIGHT\nSIGNAL',
-        coverCaption: 'K-POP IDOL · SIDE A',
-        coverNote: 'YOUR MOMENT / ON REPEAT',
-    },
 ];
 const GAME_PALETTES = {
     emo: {
@@ -68,13 +59,6 @@ const GAME_PALETTES = {
         pale: '#ffe0a0',
         lanes: ['#d6a64c', '#a87932', '#f3d9a1', '#7c4c28'],
         keyFlash: ['#fff0c8', '#f0bd55', '#8e5c21'],
-    },
-    kpop: {
-        accent: '#a847d1',
-        hot: '#f058c4',
-        pale: '#f2c7ff',
-        lanes: ['#be6fe4', '#ff6bc9', '#9ce9f0', '#7d55d8'],
-        keyFlash: ['#ffe5f7', '#ff66c9', '#7548de'],
     },
 };
 const LANE_TOP_Y = 105;
@@ -200,7 +184,6 @@ const selectedSongsByEra = {
     emo: 'static-hearts',
     lolita: 'sugar-reverie',
     glam: 'chrome-angel',
-    kpop: 'starlight-signal',
 };
 let endedScreenTimeout = null;
 let finaleScreenTimeout = null;

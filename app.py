@@ -56,21 +56,6 @@ SONG_PATTERNS = {
         'echo_phases': (0, 2),
         'echo_lane_offset': 3,
     },
-    'starlight-signal': {
-        'lane_map': (2, 3, 0, 1),
-        'echo_phases': (0, 1),
-        'echo_lane_offset': 1,
-    },
-    'neon-halo': {
-        'lane_map': (1, 3, 2, 0),
-        'echo_phases': (0, 3),
-        'echo_lane_offset': 2,
-    },
-    'pixel-heartbeat': {
-        'lane_map': (3, 0, 2, 1),
-        'echo_phases': (1, 2),
-        'echo_lane_offset': 3,
-    },
     'sugar-reverie': {
         'lane_map': (3, 2, 1, 0),
         'echo_phases': (3,),

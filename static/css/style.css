@@ -89,15 +89,6 @@ body {
         linear-gradient(115deg, #120b12 0%, #291313 56%, #08090d 100%);
 }
 
-#title-screen[data-era="kpop"] {
-    --era-accent: #ff6bc9;
-    --era-glow: rgba(124, 84, 242, .38);
-    --era-paper: #fff0ff;
-    background:
-        radial-gradient(ellipse at 78% 48%, var(--era-glow), transparent 38%),
-        linear-gradient(115deg, #100c20 0%, #1b1530 56%, #07101d 100%);
-}
-
 #title-screen[data-era="lolita"] {
     --era-accent: #f59cb6;
     --era-glow: rgba(239, 146, 183, .32);
@@ -326,7 +317,6 @@ body {
 
 .theme-button[data-era="emo"] { --theme-color: #f22b48; }
 .theme-button[data-era="glam"] { --theme-color: #f3c45f; }
-.theme-button[data-era="kpop"] { --theme-color: #ff6bc9; }
 .theme-button[data-era="lolita"] { --theme-color: #f59cb6; }
 
 .theme-button[aria-pressed="true"] {
@@ -633,12 +623,6 @@ body {
     --library-glow: rgba(243,196,95,.2);
 }
 
-#library-screen[data-era="kpop"] {
-    --library-accent: #ff6bc9;
-    --library-wash: rgba(255,107,201,.14);
-    --library-glow: rgba(124,84,242,.23);
-}
-
 .library-content {
     max-height: 100vh;
     overflow-y: auto;
@@ -800,11 +784,6 @@ body {
     background-image:
         linear-gradient(145deg, rgba(151,93,26,.18), rgba(20,8,12,.48)),
         url("../images/shine-or-die-glam-cover.jpg");
-}
-.track-art-kpop {
-    background-image:
-        radial-gradient(circle at 25% 25%, rgba(255,255,255,.45) 0 2px, transparent 3px),
-        linear-gradient(145deg, #e468c3, #40317d 75%);
 }
 .track-art-lolita {
     background-image:
@@ -1530,12 +1509,6 @@ body {
     --hot-blood: #e0ad49;
 }
 
-#game-screen[data-era="kpop"],
-#results-screen[data-era="kpop"],
-#finale-screen[data-era="kpop"] {
-    --blood: #a847d1;
-    --hot-blood: #f058c4;
-}
 
 #game-canvas {
     display: block;
