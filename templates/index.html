@@ -76,22 +76,22 @@
                     <section class="track-shelf" aria-label="Choose a track">
                         <div class="shelf-heading">
                             <p class="section-label">CHOOSE A TRACK</p>
-                            <p id="shelf-note" class="shelf-note">3 TRACKS · GENERATED BEATMAPS · NO AUDIO</p>
+                            <p id="shelf-note" class="shelf-note">3 TRACKS · EXTERNAL BEATMAPS · AUDIO VARIES</p>
                         </div>
                         <div class="track-grid">
-                            <button class="track-card active" type="button" data-song-id="static-hearts" data-era="emo" data-number="01" data-description="Late-night posts, loud guitars, and a chorus that hits too close." aria-pressed="true">
+                            <button class="track-card active" type="button" data-song-id="bright-lights-fade" data-era="emo" data-number="01" data-description="Secrets Kept In Suicide · estimated beat grid with alternating vocal-style offbeats." aria-pressed="true">
                                 <span class="track-art track-art-emo">01</span>
+                                <span class="track-info"><b>Bright Lights Fade</b><small>SECRETS KEPT IN SUICIDE · POST-HARDCORE</small></span>
+                                <span class="track-check" aria-hidden="true">●</span>
+                            </button>
+                            <button class="track-card" type="button" data-song-id="static-hearts" data-era="emo" data-number="02" data-description="Late-night posts, loud guitars, and a chorus that hits too close." aria-pressed="false">
+                                <span class="track-art track-art-emo">02</span>
                                 <span class="track-info"><b>Static Hearts</b><small>2000s EMO · ORIGINAL PATTERN</small></span>
                                 <span class="track-check" aria-hidden="true">●</span>
                             </button>
-                            <button class="track-card" type="button" data-song-id="violet-afterimage" data-era="emo" data-number="02" data-description="A bruised, fast-moving pattern for the last song of the night." aria-pressed="false">
-                                <span class="track-art track-art-emo">02</span>
-                                <span class="track-info"><b>Violet Afterimage</b><small>2000s EMO · ORIGINAL PATTERN</small></span>
-                                <span class="track-check" aria-hidden="true">●</span>
-                            </button>
-                            <button class="track-card" type="button" data-song-id="offline-forever" data-era="emo" data-number="03" data-description="A jagged stream of notes from a profile left open too long." aria-pressed="false">
+                            <button class="track-card" type="button" data-song-id="violet-afterimage" data-era="emo" data-number="03" data-description="A bruised, fast-moving pattern for the last song of the night." aria-pressed="false">
                                 <span class="track-art track-art-emo">03</span>
-                                <span class="track-info"><b>Offline Forever</b><small>2000s EMO · ORIGINAL PATTERN</small></span>
+                                <span class="track-info"><b>Violet Afterimage</b><small>2000s EMO · ORIGINAL PATTERN</small></span>
                                 <span class="track-check" aria-hidden="true">●</span>
                             </button>
 
@@ -126,7 +126,6 @@
                                 <span class="track-info"><b>Leather Lightning</b><small>GLAM METAL · ORIGINAL PATTERN</small></span>
                                 <span class="track-check" aria-hidden="true">●</span>
                             </button>
-
                         </div>
                     </section>
 
@@ -136,10 +135,20 @@
                             <span class="selected-art-mark">S/D · SIDE A</span>
                         </div>
                         <div class="track-detail-copy">
-                            <p id="selected-track-genre" class="section-label">2000s EMO</p>
-                            <h2 id="selected-track-title">Static Hearts</h2>
-                            <p id="selected-track-description">Late-night posts, loud guitars, and a chorus that hits too close.</p>
-                            <p class="track-detail-status">GENERATED PATTERN <span>·</span> NO AUDIO YET</p>
+                            <p id="selected-track-genre" class="section-label">SECRETS KEPT IN SUICIDE · POST-HARDCORE</p>
+                            <h2 id="selected-track-title">Bright Lights Fade</h2>
+                            <p id="selected-track-description">An estimated alternating beat and vocal-style chart.</p>
+                            <p id="selected-track-status" class="track-detail-status">EXTERNAL BEATMAP</p>
+                        </div>
+                        <div class="custom-audio-controls">
+                            <label class="section-label" for="custom-audio-file">PLAY YOUR OWN MUSIC</label>
+                            <input id="custom-audio-file" type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.flac">
+                            <p id="custom-audio-status" aria-live="polite">This song reads its tempo and chart from its beatmap file.</p>
+                            <label class="custom-audio-bpm" for="custom-audio-bpm">
+                                YOUR AUDIO BPM
+                                <input id="custom-audio-bpm" type="number" min="40" max="240" step="1" value="120">
+                            </label>
+                            <p class="custom-audio-hint">Built-in songs read BPM, offset, and notes from JSON. Set BPM only for your local audio file.</p>
                         </div>
                         <div class="difficulty-selector">
                             <p class="section-label">CHOOSE DIFFICULTY</p>
@@ -150,7 +159,7 @@
                             </div>
                         </div>
                         <button id="start-btn" class="btn btn-primary" type="button">PLAY SELECTED TRACK <b>→</b></button>
-                        <p class="track-detail-note">D F J K <span>·</span> Hit each note as it reaches the line.</p>
+                        <p class="track-detail-note">D F J K <span>·</span> ← / → OR SWIPE FOR FLICKS <span>·</span> Follow slides</p>
                     </aside>
                 </div>
             </div>
@@ -167,12 +176,12 @@
                     <kbd>D</kbd><kbd>F</kbd><kbd>J</kbd><kbd>K</kbd>
                 </div>
                 <ol class="tutorial-steps">
-                    <li><b>01</b><span>Choose a record from the Music Library.</span></li>
-                    <li><b>02</b><span>Press D, F, J, or K to hit the matching lane.</span></li>
-                    <li><b>03</b><span>Hold red-trail notes, then release at the tail.</span></li>
-                    <li><b>04</b><span>Keep your combo alive and protect the hype.</span></li>
+                    <li><b>01</b><span>Watch a note fall through one of the four lanes.</span></li>
+                    <li><b>02</b><span>Press D, F, J, or K when the note reaches the glowing line.</span></li>
+                    <li><b>03</b><span>Easy uses fewer notes while keeping all four lanes available.</span></li>
+                    <li><b>04</b><span>This one-song tutorial uses tap notes; harder charts add holds, slides, and flicks.</span></li>
                 </ol>
-                <button class="btn btn-primary" type="button" data-screen="library-screen">CHOOSE A RECORD <b>→</b></button>
+                <button id="start-tutorial-btn" class="btn btn-primary" type="button">PLAY THE 1-SONG TUTORIAL <b>→</b></button>
             </main>
         </div>
 
@@ -182,7 +191,7 @@
                 <button class="text-button info-back" type="button" data-screen="title-screen">← BACK TO COVER</button>
                 <p class="eyebrow">MAKE IT YOURS</p>
                 <h1>SETTINGS</h1>
-                <p class="info-intro">Tune the title screen to your taste.</p>
+                <p class="info-intro">Tune your game view to your taste.</p>
                 <label class="setting-row" for="setting-auto-cycle">
                     <span><b>Automatic theme rotation</b><small>Cycle through each theme every five seconds.</small></span>
                     <input id="setting-auto-cycle" type="checkbox">
@@ -251,6 +260,7 @@
                     <span aria-hidden="true">Ⅱ</span> PAUSE
                 </button>
             </div>
+            <div id="audio-playback-status" class="audio-playback-status" role="status" aria-live="polite"></div>
             
             <div id="judgment-display" class="judgment"></div>
             <div id="pause-overlay" class="pause-overlay" role="dialog" aria-modal="true" aria-labelledby="pause-title">

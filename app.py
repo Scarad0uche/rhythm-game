@@ -3,13 +3,13 @@ Flask web server for Rhythm Game
 Serves the web interface and provides API for game logic
 """
 
-from flask import Flask, render_template, jsonify, request
+from flask import Flask, render_template, jsonify, request, url_for
 from flask_cors import CORS
-import json
 import math
 import pygame
 import time
-from main import GameState, Difficulty, JudgmentType, LANE_KEYS, Note
+from main import GameState, Difficulty, JudgmentType, LANE_KEYS
+from beatmap_loader import BeatmapError, load_beatmap
 
 app = Flask(__name__, template_folder='templates', static_folder='static')
 CORS(app)
@@ -20,100 +20,17 @@ session_counter = 0
 
 # Countdown duration before notes start (in seconds)
 GAME_START_COUNTDOWN = 5.0
-# Time it takes a note to travel from the top of the lanes to the hit zone.
-# At 120 BPM this is four beats.
-INITIAL_NOTE_LEAD_BEATS = 4
 HOLD_TICK_BEATS = 1 / 8
 HOLD_POINTS_PER_TICK = 6
-SONG_PATTERNS = {
-    'static-hearts': {
-        'lane_map': (0, 1, 2, 3),
-        'echo_phases': (),
-        'echo_lane_offset': 1,
-    },
-    'violet-afterimage': {
-        'lane_map': (1, 0, 3, 2),
-        'echo_phases': (1,),
-        'echo_lane_offset': 2,
-    },
-    'offline-forever': {
-        'lane_map': (2, 1, 3, 0),
-        'echo_phases': (0, 2),
-        'echo_lane_offset': 3,
-    },
-    'chrome-angel': {
-        'lane_map': (1, 0, 3, 2),
-        'echo_phases': (2,),
-        'echo_lane_offset': 2,
-    },
-    'velvet-riot': {
-        'lane_map': (2, 0, 1, 3),
-        'echo_phases': (1, 3),
-        'echo_lane_offset': 1,
-    },
-    'leather-lightning': {
-        'lane_map': (3, 1, 0, 2),
-        'echo_phases': (0, 2),
-        'echo_lane_offset': 3,
-    },
-    'sugar-reverie': {
-        'lane_map': (3, 2, 1, 0),
-        'echo_phases': (3,),
-        'echo_lane_offset': 1,
-    },
-    'porcelain-parade': {
-        'lane_map': (0, 2, 1, 3),
-        'echo_phases': (1,),
-        'echo_lane_offset': 3,
-    },
-    'ribbon-waltz': {
-        'lane_map': (1, 3, 0, 2),
-        'echo_phases': (0, 2),
-        'echo_lane_offset': 2,
-    },
-}
 
 
-def _apply_song_pattern(beatmap, song_id):
-    profile = SONG_PATTERNS[song_id]
-    notes = beatmap.notes
-    for note in notes:
-        note.lane = profile['lane_map'][note.lane]
-
-    occupied = {(float(note.beat), note.lane) for note in notes}
-    echoes = []
-    for note in notes:
-        beat = float(note.beat)
-        if (
-            not beat.is_integer()
-            or int(beat) % 4 not in profile['echo_phases']
-        ):
-            continue
-
-        echo_beat = beat + 0.5
-        echo_lane = (note.lane + profile['echo_lane_offset']) % len(LANE_KEYS)
-        if (echo_beat, echo_lane) in occupied:
-            continue
-        occupied.add((echo_beat, echo_lane))
-        echoes.append(Note(lane=echo_lane, beat=echo_beat))
-
-    notes.extend(echoes)
-    notes.sort(key=lambda note: note.beat)
-
-
-def _hold_note_end_beats(notes, difficulty):
-    duration = 1.0 if difficulty == Difficulty.HARD else 2.0
-    hold_ends = {}
-    for note_id, note in enumerate(notes):
-        if note.beat % 16 != 8:
-            continue
-        next_same_lane = next(
-            (later.beat for later in notes[note_id + 1:] if later.lane == note.lane),
-            None,
-        )
-        if next_same_lane is None or next_same_lane - note.beat >= duration + 0.3:
-            hold_ends[note_id] = note.beat + duration
-    return hold_ends
+def _is_finite_number(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except OverflowError:
+        return False
 
 
 def _hold_waypoints(lane, start_beat, end_beat):
@@ -123,6 +40,13 @@ def _hold_waypoints(lane, start_beat, end_beat):
         {'time': start_beat, 'x': center, 'width': 0.46},
         {'time': midpoint, 'x': center + 0.045, 'width': 0.52},
         {'time': end_beat, 'x': center, 'width': 0.46},
+    ]
+
+
+def _chart_waypoints(path):
+    return [
+        {'time': point['beat'], 'x': point['lane'] + 0.5, 'width': 0.46}
+        for point in path
     ]
 
 
@@ -201,10 +125,25 @@ def _session_elapsed(session_data):
     )
 
 
-def _advance_game_session(session_data, dt):
+def _session_current_beat(session_data, elapsed=None):
+    if elapsed is None:
+        elapsed = _session_elapsed(session_data)
+    beatmap = session_data['state'].beatmap
+    song_seconds = elapsed - GAME_START_COUNTDOWN - session_data['audio_offset_seconds']
+    return song_seconds / beatmap.beat_duration
+
+
+def _advance_game_session(session_data, dt, current_beat=None):
     game_state = session_data['state']
     elapsed = _session_elapsed(session_data)
     in_countdown = elapsed < GAME_START_COUNTDOWN
+    target_beat = (
+        _session_current_beat(session_data)
+        if current_beat is None
+        else current_beat
+    )
+    if in_countdown:
+        game_state.current_beat = target_beat
     active_hold_note_ids = {
         hold['note_id'] for hold in session_data['active_holds'].values()
     }
@@ -213,9 +152,6 @@ def _advance_game_session(session_data, dt):
         if not note.is_hit and note_id not in active_hold_note_ids
     }
     if not in_countdown:
-        target_beat = (
-            elapsed - GAME_START_COUNTDOWN
-        ) / game_state.beatmap.beat_duration
         game_state.start_time = (
             pygame.time.get_ticks() / 1000
             - target_beat * game_state.beatmap.beat_duration
@@ -231,10 +167,17 @@ def _advance_game_session(session_data, dt):
     hold_tick_misses = 0
     if not in_countdown:
         for lane, hold in list(session_data['active_holds'].items()):
+            if hold['kind'] == 'slide':
+                next_point = hold['path'][hold['next_path_index']]
+                if game_state.current_beat > next_point['beat'] + 0.3:
+                    completed_holds.append(_finish_hold(
+                        game_state, hold, game_state.current_beat
+                    ))
+                    del session_data['active_holds'][lane]
+                continue
+
             tick_hits, tick_misses = _process_hold_ticks(
-                game_state,
-                hold,
-                game_state.current_beat,
+                game_state, hold, game_state.current_beat
             )
             hold_tick_hits += tick_hits
             hold_tick_misses += tick_misses
@@ -288,8 +231,21 @@ def create_game():
 
     difficulty = data.get('difficulty', 'NORMAL')
     song_id = data.get('song_id', 'static-hearts')
-    if song_id not in SONG_PATTERNS:
-        return jsonify({'error': 'Invalid song'}), 400
+    tutorial = data.get('tutorial') is True
+    if tutorial:
+        song_id = 'static-hearts'
+
+    bpm_override = data.get('bpm_override')
+    if bpm_override is not None and (
+        not _is_finite_number(bpm_override)
+        or not 40 <= bpm_override <= 240
+    ):
+        return jsonify({'error': 'BPM must be a number between 40 and 240'}), 400
+
+    try:
+        song_data = load_beatmap(song_id)
+    except BeatmapError as error:
+        return jsonify({'error': str(error)}), 400
     
     # Map difficulty string to enum
     difficulty_map = {
@@ -301,21 +257,29 @@ def create_game():
     session_id = str(session_counter)
     session_counter += 1
     
-    game_state = GameState(difficulty_map.get(difficulty, Difficulty.NORMAL))
-    _apply_song_pattern(game_state.beatmap, song_id)
-    hold_end_beats = _hold_note_end_beats(
-        game_state.beatmap.notes,
-        game_state.difficulty,
+    selected_difficulty = (
+        difficulty_map.get(difficulty, Difficulty.NORMAL)
+        if isinstance(difficulty, str)
+        else Difficulty.NORMAL
     )
-    for note in game_state.beatmap.notes:
-        note.beat += INITIAL_NOTE_LEAD_BEATS
+    if tutorial:
+        selected_difficulty = Difficulty.EASY
+
+    game_state = GameState(selected_difficulty, song_data)
+    if bpm_override is not None:
+        game_state.beatmap.bpm = float(bpm_override)
+        game_state.beatmap.beat_duration = 60 / game_state.beatmap.bpm
+    if tutorial:
+        game_state.beatmap.notes = [
+            note for note in game_state.beatmap.notes if note.beat < 16
+        ]
     game_sessions[session_id] = {
         'state': game_state,
         'creation_time': time.time(),
         'paused_at': None,
         'paused_seconds': 0,
-        'hold_end_beats': hold_end_beats,
         'active_holds': {},
+        'audio_offset_seconds': song_data['audio_offset_seconds'],
     }
     
     # Serialize beatmap notes
@@ -325,26 +289,45 @@ def create_game():
             'lane': note.lane,
             'beat': note.beat,
             'id': note_id,
+            'type': note.note_type,
         }
-        if note_id in hold_end_beats:
-            hold_end_beat = hold_end_beats[note_id] + INITIAL_NOTE_LEAD_BEATS
-            serialized_note['hold_end_beat'] = (
-                hold_end_beat
+        if note.direction:
+            serialized_note['direction'] = note.direction
+        if note.end_beat is not None:
+            serialized_note['end_beat'] = note.end_beat
+            serialized_note['hold_end_beat'] = note.end_beat
+            serialized_note['hold_waypoints'] = (
+                _chart_waypoints(note.path)
+                if note.note_type == 'slide'
+                else _hold_waypoints(note.lane, note.beat, note.end_beat)
             )
-            serialized_note['hold_waypoints'] = _hold_waypoints(
-                note.lane,
-                note.beat,
-                hold_end_beat,
-            )
+        if note.note_type == 'slide':
+            serialized_note['path'] = note.path
         notes.append(serialized_note)
+
+    duration_beats = max(
+        (note.end_beat or note.beat for note in game_state.beatmap.notes),
+        default=0,
+    )
+    if not tutorial:
+        duration_beats = max(duration_beats, song_data['duration_beats'])
+    audio_url = (
+        url_for('static', filename=f"audio/{song_data['audio_file']}")
+        if song_data.get('audio_file')
+        else None
+    )
     
     return jsonify({
         'session_id': session_id,
         'song_id': song_id,
+        'title': song_data['title'],
         'notes': notes,
         'bpm': game_state.beatmap.bpm,
         'beat_duration': game_state.beatmap.beat_duration,
-        'total_beats': max([n['beat'] for n in notes]) if notes else 0,
+        'audio_offset_seconds': song_data['audio_offset_seconds'],
+        'audio_url': audio_url,
+        'duration_seconds': song_data['duration_seconds'],
+        'total_beats': duration_beats,
         'countdown_duration': GAME_START_COUNTDOWN,
     })
 
@@ -381,33 +364,78 @@ def handle_hit(session_id):
 
     if isinstance(lane, bool) or not isinstance(lane, int) or not 0 <= lane < len(LANE_KEYS):
         return jsonify({'error': 'Invalid lane'}), 400
-    if (
-        isinstance(current_beat, bool)
-        or not isinstance(current_beat, (int, float))
-        or not math.isfinite(current_beat)
-    ):
+    if not _is_finite_number(current_beat):
         return jsonify({'error': 'Invalid current beat'}), 400
+    action = data.get('action', 'tap')
+    if not isinstance(action, str) or action not in {'tap', 'flick'}:
+        return jsonify({'error': 'Invalid note action'}), 400
+    direction = data.get('direction')
+    if action == 'flick' and (
+        not isinstance(direction, str) or direction not in {'left', 'right'}
+    ):
+        return jsonify({'error': 'Flick direction must be left or right'}), 400
 
     # Temporarily set current beat for hit detection
     game_state.current_beat = current_beat
 
-    if lane in session_data['active_holds']:
-        hold = session_data['active_holds'][lane]
-        hold['pressed'] = True
+    for source_lane, slide in list(session_data['active_holds'].items()):
+        if slide['kind'] != 'slide':
+            continue
+        target = slide['path'][slide['next_path_index']]
+        timing_diff = abs(target['beat'] - current_beat)
+        if lane != target['lane'] or timing_diff >= 0.3:
+            continue
+        if slide['next_path_index'] == len(slide['path']) - 1:
+            completed_slide = _finish_hold(game_state, slide, current_beat)
+            del session_data['active_holds'][source_lane]
+            return jsonify({
+                'score': game_state.score,
+                'combo': game_state.combo,
+                'max_combo': game_state.max_combo,
+                'hit_note_id': slide['note_id'],
+                'judgment': completed_slide['judgment'],
+                'completed_hold': completed_slide,
+                'hold_started': False,
+                'slide_checkpoint': None,
+            })
+
+        checkpoint_judgment = _judgment_for_timing(timing_diff)
+        _apply_judgment(game_state, checkpoint_judgment)
+        slide['next_path_index'] += 1
         return jsonify({
             'score': game_state.score,
             'combo': game_state.combo,
+            'max_combo': game_state.max_combo,
             'hit_note_id': None,
-            'hold_in_progress': True,
+            'judgment': checkpoint_judgment.name,
             'hold_started': False,
+            'slide_checkpoint': slide['next_path_index'],
         })
+
+    if lane in session_data['active_holds']:
+        hold = session_data['active_holds'][lane]
+        if hold['kind'] == 'hold':
+            hold['pressed'] = True
+            return jsonify({
+                'score': game_state.score,
+                'combo': game_state.combo,
+                'hit_note_id': None,
+                'hold_in_progress': True,
+                'hold_started': False,
+            })
 
     hit_note_id = None
     best_note = None
     best_note_id = None
     best_diff = 0.3
+    allowed_types = {'flick'} if action == 'flick' else {'tap', 'hold', 'slide'}
     for note_id, note in enumerate(game_state.beatmap.notes):
-        if note.is_hit or note.lane != lane:
+        if (
+            note.is_hit
+            or note.lane != lane
+            or note.note_type not in allowed_types
+            or (action == 'flick' and note.direction != direction)
+        ):
             continue
         diff = abs(note.beat - current_beat)
         if diff < best_diff:
@@ -415,13 +443,13 @@ def handle_hit(session_id):
             best_note_id = note_id
             best_diff = diff
 
-    hold_end_beat = session_data['hold_end_beats'].get(best_note_id)
-    hold_started = best_note is not None and hold_end_beat is not None
+    hold_started = best_note is not None and best_note.note_type in {'hold', 'slide'}
+    end_beat = best_note.end_beat if hold_started else None
     if hold_started:
         judgment = _judgment_for_timing(best_diff)
         _apply_judgment(game_state, judgment)
         game_state.lane_press_time[lane] = 0.1
-        end_beat = hold_end_beat + INITIAL_NOTE_LEAD_BEATS
+        is_slide = best_note.note_type == 'slide'
         session_data['active_holds'][lane] = {
             'lane': lane,
             'note_id': best_note_id,
@@ -429,12 +457,23 @@ def handle_hit(session_id):
             'end_beat': end_beat,
             'next_tick_beat': (math.floor(best_note.beat / HOLD_TICK_BEATS) + 1)
             * HOLD_TICK_BEATS,
-            'pressed': True,
-            'waypoints': _hold_waypoints(lane, best_note.beat, end_beat),
+            'kind': best_note.note_type,
+            'pressed': not is_slide,
+            'path': best_note.path,
+            'next_path_index': 1,
+            'waypoints': (
+                _chart_waypoints(best_note.path)
+                if is_slide
+                else _hold_waypoints(lane, best_note.beat, end_beat)
+            ),
         }
         hit_note_id = best_note_id
     else:
-        game_state.handle_key_press(LANE_KEYS[lane])
+        game_state.handle_key_press(
+            LANE_KEYS[lane],
+            note_types=allowed_types,
+            direction=direction if action == 'flick' else None,
+        )
         if best_note and best_note.is_hit:
             hit_note_id = best_note_id
     
@@ -447,6 +486,7 @@ def handle_hit(session_id):
         ),
         'hit_note_id': hit_note_id,
         'hold_started': hold_started,
+        'note_type': best_note.note_type if best_note else None,
         'hold_end_beat': (
             end_beat if hold_started else None
         ),
@@ -470,11 +510,7 @@ def release_hold(session_id):
     current_beat = data.get('current_beat')
     if isinstance(lane, bool) or not isinstance(lane, int) or not 0 <= lane < len(LANE_KEYS):
         return jsonify({'error': 'Invalid lane'}), 400
-    if (
-        isinstance(current_beat, bool)
-        or not isinstance(current_beat, (int, float))
-        or not math.isfinite(current_beat)
-    ):
+    if not _is_finite_number(current_beat):
         return jsonify({'error': 'Invalid current beat'}), 400
 
     session_data = game_sessions[session_id]
@@ -483,8 +519,11 @@ def release_hold(session_id):
     hold = session_data['active_holds'].get(lane)
     if hold is None:
         return jsonify({'error': 'No active hold in this lane'}), 404
+    if hold['kind'] == 'slide':
+        return jsonify({'error': 'Slide notes use lane checkpoints, not key release'}), 409
 
     game_state = session_data['state']
+    game_state.current_beat = current_beat
     tick_hits, tick_misses = _process_hold_ticks(game_state, hold, current_beat)
     hold['pressed'] = False
     completed_hold = None
@@ -508,11 +547,18 @@ def pause_game(session_id):
         return jsonify({'error': 'Session not found'}), 404
 
     session_data = game_sessions[session_id]
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Expected a JSON request body'}), 400
+    current_beat = data.get('current_beat')
+    if current_beat is not None and not _is_finite_number(current_beat):
+        return jsonify({'error': 'Invalid current beat'}), 400
     if session_data['paused_at'] is None:
-        update = _advance_game_session(session_data, 0.1)
+        update = _advance_game_session(session_data, 0.1, current_beat)
         session_data['paused_at'] = time.time()
         for hold in session_data['active_holds'].values():
-            hold['pressed'] = False
+            if hold['kind'] == 'hold':
+                hold['pressed'] = False
     else:
         game_state = session_data['state']
         elapsed = _session_elapsed(session_data)
@@ -552,11 +598,7 @@ def resume_game(session_id):
     return jsonify({
         'paused': False,
         'elapsed_seconds': elapsed,
-        'current_beat': max(
-            0,
-            (elapsed - GAME_START_COUNTDOWN) /
-                session_data['state'].beatmap.beat_duration,
-        ),
+        'current_beat': _session_current_beat(session_data, elapsed),
     })
 
 
@@ -567,8 +609,15 @@ def update_game(session_id):
         return jsonify({'error': 'Session not found'}), 404
     
     session_data = game_sessions[session_id]
-    data = request.json
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Expected a JSON request body'}), 400
     dt = data.get('dt', 0.016)
+    if not _is_finite_number(dt) or dt < 0:
+        return jsonify({'error': 'Invalid update delta'}), 400
+    current_beat = data.get('current_beat')
+    if current_beat is not None and not _is_finite_number(current_beat):
+        return jsonify({'error': 'Invalid current beat'}), 400
     if session_data['paused_at'] is not None:
         elapsed = _session_elapsed(session_data)
         game_state = session_data['state']
@@ -587,7 +636,7 @@ def update_game(session_id):
             'paused': True,
         })
 
-    return jsonify(_advance_game_session(session_data, dt))
+    return jsonify(_advance_game_session(session_data, dt, current_beat))
 
 
 @app.route('/api/game/<session_id>/results', methods=['GET'])

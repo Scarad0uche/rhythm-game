@@ -8,8 +8,9 @@ import numpy as np
 import math
 import sys
 from enum import Enum
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import List, Tuple
+from beatmap_loader import load_beatmap
 
 # Constants
 SCREEN_WIDTH = 1200
@@ -57,65 +58,42 @@ class Note:
     beat: float  # Beat number (0, 1, 1.5, 2, etc.)
     is_hit: bool = False
     judgment: JudgmentType = None
+    note_type: str = "tap"
+    end_beat: float = None
+    direction: str = None
+    path: List[dict] = field(default_factory=list)
 
 
 class BeatMap:
     """Represents a song's beatmap with notes"""
     
-    def __init__(self, difficulty: Difficulty):
+    def __init__(self, difficulty: Difficulty, song_data):
         self.difficulty = difficulty
-        self.notes: List[Note] = []
-        self.bpm = 120
+        self.bpm = song_data["bpm"]
         self.beat_duration = 60 / self.bpm  # seconds per beat
-        self._generate_notes()
-    
-    def _generate_notes(self):
-        """Generate a simple beatmap pattern based on difficulty"""
-        num_measures = 32  # ~16 seconds at 120 BPM (4 beats per measure)
-        
-        if self.difficulty == Difficulty.EASY:
-            # Simple pattern: one note every beat in alternating lanes
-            for measure in range(num_measures):
-                for beat in range(4):
-                    beat_num = measure * 4 + beat
-                    lane = beat % LANE_COUNT
-                    self.notes.append(Note(lane=lane, beat=beat_num))
-        
-        elif self.difficulty == Difficulty.NORMAL:
-            # Medium pattern: more varied, some streams
-            for measure in range(num_measures):
-                base_beat = measure * 4
-                if measure % 2 == 0:
-                    # Pattern 1: Alternating lanes on each beat
-                    for beat in range(4):
-                        lane = (beat + measure // 2) % LANE_COUNT
-                        self.notes.append(Note(lane=lane, beat=base_beat + beat))
-                else:
-                    # Pattern 2: Double notes (two notes per beat)
-                    for beat in range(4):
-                        for offset in [0, 0.5]:
-                            lane = (beat * 2 + beat + measure // 2) % LANE_COUNT
-                            self.notes.append(Note(lane=lane, beat=base_beat + beat + offset))
-        
-        elif self.difficulty == Difficulty.HARD:
-            # Complex pattern: fast streams, trills
-            for measure in range(num_measures):
-                base_beat = measure * 4
-                # Triplet streams and fast patterns
-                for beat in range(4):
-                    for offset in [0, 1/3, 2/3]:
-                        lane = ((beat * 3 + int(offset * 3)) + measure) % LANE_COUNT
-                        self.notes.append(Note(lane=lane, beat=base_beat + beat + offset))
-        
-        self.notes.sort(key=lambda n: n.beat)
+        chart = song_data["charts"][self.difficulty.name]
+        self.notes: List[Note] = [
+            Note(
+                lane=note["lane"],
+                beat=note["beat"],
+                note_type=note["type"],
+                end_beat=note.get("end_beat"),
+                direction=note.get("direction"),
+                path=note.get("path", []),
+            )
+            for note in chart["notes"]
+        ]
 
 
 class GameState:
     """Main game state manager"""
     
-    def __init__(self, difficulty: Difficulty):
+    def __init__(self, difficulty: Difficulty, song_data=None):
         self.difficulty = difficulty
-        self.beatmap = BeatMap(difficulty)
+        self.beatmap = BeatMap(
+            difficulty,
+            song_data if song_data is not None else load_beatmap("static-hearts"),
+        )
         self.combo = 0
         self.max_combo = 0
         self.score = 0
@@ -168,7 +146,7 @@ class GameState:
         if self.note_index >= len(self.beatmap.notes):
             self.game_over = True
     
-    def handle_key_press(self, key: int):
+    def handle_key_press(self, key: int, note_types=None, direction=None):
         """Handle a key press from the player"""
         if key not in LANE_KEYS:
             return
@@ -182,6 +160,10 @@ class GameState:
         
         for note in self.beatmap.notes:
             if note.is_hit or note.lane != lane:
+                continue
+            if note_types is not None and note.note_type not in note_types:
+                continue
+            if direction is not None and note.direction != direction:
                 continue
             
             diff = abs(note.beat - self.current_beat)

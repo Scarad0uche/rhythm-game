@@ -15,9 +15,9 @@ const TITLE_ERAS = [
         primary: '2000s',
         secondary: 'EMO',
         tagline: 'Black eyeliner. Loud guitars. Everything feels too much.',
-        coverTitle: 'STATIC\nHEARTS',
-        coverCaption: '2004 · EMO MIXTAPE · SIDE A',
-        coverNote: 'FEEL EVERYTHING / PLAY IT LOUD',
+        coverTitle: 'BRIGHT LIGHTS\nFADE',
+        coverCaption: 'SECRETS KEPT IN SUICIDE · SIDE A',
+        coverNote: 'POST-HARDCORE / KEEP IT LOUD',
     },
     {
         id: 'lolita',
@@ -100,6 +100,7 @@ let gameState = {
     noteJudgments: new Map(),
     activeHolds: new Map(),
     heldLanes: new Set(),
+    activePointers: new Map(),
     isPaused: false,
     isResumeCountdown: false,
     resumeCountdownEndsAt: 0,
@@ -115,6 +116,9 @@ let gameState = {
     inCountdown: false,
     countdownRemaining: 5,
     countdownDuration: 5,
+    backingTrackStarted: false,
+    backingTrackFailed: false,
+    audioOffsetSeconds: 0,
 };
 let updatePending = false;
 
@@ -148,6 +152,16 @@ const pauseActions = document.getElementById('pause-actions');
 const resumeCountdown = document.getElementById('resume-countdown');
 const pauseError = document.getElementById('pause-error');
 const startBtn = document.getElementById('start-btn');
+const customAudioFile = document.getElementById('custom-audio-file');
+const customAudioStatus = document.getElementById('custom-audio-status');
+const customAudioBpm = document.getElementById('custom-audio-bpm');
+const audioPlaybackStatus = document.getElementById('audio-playback-status');
+const backingTrack = new Audio();
+backingTrack.preload = 'auto';
+let backingTrackUrl = null;
+let customBackingTrackUrl = null;
+let judgmentAudioContext = null;
+const startTutorialBtn = document.getElementById('start-tutorial-btn');
 const recordStage = document.getElementById('record-stage');
 const recordDisc = document.getElementById('record-disc');
 const titleEraNumber = document.getElementById('title-era-number');
@@ -177,11 +191,12 @@ const selectedTrackNumber = document.getElementById('selected-track-number');
 const selectedTrackGenre = document.getElementById('selected-track-genre');
 const selectedTrackTitle = document.getElementById('selected-track-title');
 const selectedTrackDescription = document.getElementById('selected-track-description');
-let selectedSongId = 'static-hearts';
+const selectedTrackStatus = document.getElementById('selected-track-status');
+let selectedSongId = 'bright-lights-fade';
 let selectedEraId = 'emo';
 let titleEraIndex = 0;
 const selectedSongsByEra = {
-    emo: 'static-hearts',
+    emo: 'bright-lights-fade',
     lolita: 'sugar-reverie',
     glam: 'chrome-angel',
 };
@@ -227,7 +242,6 @@ function setupEventListeners() {
             selectTheme(button.dataset.era);
         });
     });
-
     libraryEraButtons.forEach(button => {
         button.addEventListener('click', () => {
             selectTheme(button.dataset.era);
@@ -255,6 +269,18 @@ function setupEventListeners() {
         });
     });
 
+    customAudioFile.addEventListener('change', selectCustomAudio);
+    canvas.addEventListener('pointerdown', handlePointerDown);
+    canvas.addEventListener('pointermove', handlePointerMove);
+    canvas.addEventListener('pointerup', event => handlePointerEnd(event, true));
+    canvas.addEventListener('pointercancel', event => handlePointerEnd(event, false));
+    backingTrack.addEventListener('error', () => {
+        const message = 'Could not load this audio file. Try an MP3, WAV, or OGG file.';
+        customAudioStatus.textContent = message;
+        audioPlaybackStatus.textContent = message;
+        gameState.backingTrackFailed = true;
+    });
+
     // Difficulty selection
     difficultyBtns.forEach(btn => {
         btn.addEventListener('click', (e) => {
@@ -265,7 +291,8 @@ function setupEventListeners() {
     });
 
     // Start game
-    startBtn.addEventListener('click', startGame);
+    startBtn.addEventListener('click', () => startGame(false));
+    startTutorialBtn.addEventListener('click', () => startGame(true));
     playAgainBtn.addEventListener('click', () => {
         returnToMenu();
     });
@@ -280,9 +307,10 @@ function setupEventListeners() {
     document.addEventListener('keyup', handleKeyRelease);
     window.addEventListener('blur', () => {
         gameState.heldLanes.clear();
+        gameState.activePointers.clear();
         if (gameState.isPaused || gameState.isResumeCountdown) return;
-        for (const lane of gameState.activeHolds.keys()) {
-            releaseHold(lane);
+        for (const [lane, hold] of gameState.activeHolds) {
+            if (hold.type === 'hold') releaseHold(lane);
         }
     });
 }
@@ -295,13 +323,74 @@ function setNoteSpeed(speed) {
     noteSpeedSetting.setAttribute('aria-valuetext', `${formattedSpeed} out of 10`);
 }
 
+function selectCustomAudio(event) {
+    const file = event.currentTarget.files[0];
+    if (!file) return;
+    if (file.type && !file.type.startsWith('audio/')) {
+        customAudioStatus.textContent = 'Choose an audio file to use as your backing track.';
+        customAudioFile.value = '';
+        return;
+    }
+
+    if (customBackingTrackUrl) URL.revokeObjectURL(customBackingTrackUrl);
+    customBackingTrackUrl = URL.createObjectURL(file);
+    setBackingTrackSource(customBackingTrackUrl);
+    customAudioBpm.disabled = false;
+    customAudioStatus.textContent = `Selected: ${file.name}. It will play during the game.`;
+    selectedTrackStatus.textContent = 'CUSTOM AUDIO · EXTERNAL BEATMAP';
+    audioPlaybackStatus.textContent = '';
+}
+
+function setBackingTrackSource(source) {
+    if (backingTrackUrl === source) return;
+    backingTrack.pause();
+    backingTrackUrl = source;
+    backingTrack.removeAttribute('src');
+    if (source) backingTrack.src = source;
+    backingTrack.load();
+    gameState.backingTrackStarted = false;
+    gameState.backingTrackFailed = false;
+}
+
+function stopBackingTrack() {
+    backingTrack.pause();
+    if (backingTrack.readyState > 0) backingTrack.currentTime = 0;
+    gameState.backingTrackStarted = false;
+}
+
+function syncBackingTrack(elapsed) {
+    if (!backingTrackUrl || gameState.backingTrackFailed || backingTrack.ended) return;
+    if (elapsed < gameState.countdownDuration || backingTrack.readyState < 1) return;
+
+    const songTime = elapsed - gameState.countdownDuration;
+    if (!gameState.backingTrackStarted || backingTrack.paused) {
+        backingTrack.currentTime = songTime;
+        gameState.backingTrackStarted = true;
+        backingTrack.play().then(() => {
+            audioPlaybackStatus.textContent = '';
+        }).catch(error => {
+            gameState.backingTrackFailed = true;
+            gameState.backingTrackStarted = false;
+            audioPlaybackStatus.textContent =
+                'Audio playback was blocked. Return to the library and try again.';
+            console.error('Could not play selected audio:', error);
+        });
+        return;
+    }
+
+    if (Math.abs(backingTrack.currentTime - songTime) > 0.25) {
+        backingTrack.currentTime = songTime;
+    }
+}
+
 function applyTitleEra(index) {
     const era = TITLE_ERAS[index];
     if (!era) return;
 
     titleScreen.dataset.era = era.id;
     libraryScreen.dataset.era = era.id;
-    titleEraNumber.textContent = `${String(index + 1).padStart(2, '0')} / 04`;
+    titleEraNumber.textContent =
+        `${String(index + 1).padStart(2, '0')} / ${String(TITLE_ERAS.length).padStart(2, '0')}`;
     titleEraLabel.textContent = `${era.primary} ${era.secondary} · SELECTED THEME`;
     titleEraTagline.textContent = era.tagline;
     sleeveEraName.textContent = era.coverTitle;
@@ -314,12 +403,11 @@ function applyTitleEra(index) {
     libraryEraButtons.forEach(button => {
         button.setAttribute('aria-pressed', String(button.dataset.era === era.id));
     });
-
     const eraTracks = Array.from(trackCards).filter(card => card.dataset.era === era.id);
     trackCards.forEach(card => {
         card.hidden = card.dataset.era !== era.id;
     });
-    shelfNote.textContent = `${eraTracks.length} TRACKS · GENERATED BEATMAPS · NO AUDIO`;
+    shelfNote.textContent = `${eraTracks.length} TRACKS · GENERATED BEATMAPS · AUDIO VARIES`;
     const selectedTrack = eraTracks.find(
         card => card.dataset.songId === selectedSongsByEra[era.id],
     ) || eraTracks[0];
@@ -355,6 +443,16 @@ function selectTrack(card) {
     selectedTrackGenre.textContent = card.querySelector('.track-info small').textContent.split(' · ')[0];
     selectedTrackTitle.textContent = title.textContent;
     selectedTrackDescription.textContent = description;
+    customAudioBpm.disabled = !customBackingTrackUrl;
+    if (customBackingTrackUrl) {
+        setBackingTrackSource(customBackingTrackUrl);
+        customAudioStatus.textContent = 'Your selected audio will play with this track.';
+        selectedTrackStatus.textContent = 'CUSTOM AUDIO · EXTERNAL BEATMAP';
+    } else {
+        setBackingTrackSource('');
+        customAudioStatus.textContent = 'This song reads its tempo and chart from its beatmap file.';
+        selectedTrackStatus.textContent = 'EXTERNAL BEATMAP';
+    }
 }
 
 function applyGameplayTheme(eraId) {
@@ -387,20 +485,41 @@ function showMenuScreen(screenId) {
     if (firstControl) firstControl.focus();
 }
 
-async function startGame() {
+async function startGame(tutorial = false) {
     try {
+        if (customBackingTrackUrl && !customAudioBpm.reportValidity()) return;
+        unlockJudgmentAudio();
+        if (tutorial) {
+            selectedEraId = 'emo';
+            selectedSongId = 'static-hearts';
+            gameState.difficulty = 'EASY';
+        }
         applyGameplayTheme(selectedEraId);
         // Create new game session
+        const requestBody = {
+            difficulty: gameState.difficulty,
+            song_id: selectedSongId,
+            tutorial,
+        };
+        if (customBackingTrackUrl) {
+            requestBody.bpm_override = Number(customAudioBpm.value);
+        }
         const response = await fetch('/api/game/create', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                difficulty: gameState.difficulty,
-                song_id: selectedSongId,
-            })
+            body: JSON.stringify(requestBody)
         });
 
         const data = await response.json();
+        if (!response.ok) {
+            throw new Error(data.error || `Game creation failed: ${response.status}`);
+        }
+        if (!customBackingTrackUrl) setBackingTrackSource(data.audio_url || '');
+        gameState.audioOffsetSeconds = data.audio_offset_seconds || 0;
+        customAudioBpm.value = data.bpm;
+        selectedTrackStatus.textContent = customBackingTrackUrl
+            ? `CUSTOM AUDIO · ${data.bpm} BPM · EXTERNAL BEATMAP`
+            : `${data.bpm} BPM · EXTERNAL BEATMAP`;
         gameState.sessionId = data.session_id;
         gameState.beatmap = data;
         gameState.startTime = performance.now();
@@ -409,11 +528,16 @@ async function startGame() {
         gameState.inCountdown = true;
         gameState.countdownRemaining = data.countdown_duration;
         gameState.countdownDuration = data.countdown_duration;
+        gameState.backingTrackStarted = false;
+        gameState.backingTrackFailed = false;
+        stopBackingTrack();
+        audioPlaybackStatus.textContent = '';
         gameState.hitNotes.clear();
         gameState.fadingMisses.clear();
         gameState.noteJudgments.clear();
         gameState.activeHolds.clear();
         gameState.heldLanes.clear();
+        gameState.activePointers.clear();
         gameState.isPaused = false;
         gameState.isResumeCountdown = false;
         gameState.resumeRequestPending = false;
@@ -453,6 +577,8 @@ async function startGame() {
         updateGameUI();
     } catch (error) {
         console.error('Error starting game:', error);
+        const message = error instanceof Error ? error.message : String(error);
+        selectedTrackStatus.textContent = `START FAILED · ${message}`;
     }
 }
 
@@ -466,6 +592,7 @@ async function pauseGame(retry = false) {
     if (!gameState.isPaused) {
         gameState.isPaused = true;
         gameState.pausedBeat = gameState.currentBeat;
+        backingTrack.pause();
         pauseOverlay.classList.add('active');
     }
     pauseError.textContent = '';
@@ -480,17 +607,15 @@ async function pauseGame(retry = false) {
         }
         const response = await fetch(`/api/game/${gameState.sessionId}/pause`, {
             method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ current_beat: gameState.currentBeat }),
         });
         if (!response.ok) throw new Error(`Pause failed: ${response.status}`);
 
         const data = await response.json();
         applyGameUpdate(data);
         gameState.startTime = performance.now() - data.elapsed_seconds * 1000;
-        gameState.currentBeat = Math.max(
-            0,
-            (data.elapsed_seconds - gameState.countdownDuration) /
-                gameState.beatmap.beat_duration,
-        );
+        gameState.currentBeat = data.current_beat;
         gameState.pausedBeat = gameState.currentBeat;
         gameState.countdownRemaining = data.countdown_remaining;
         gameState.inCountdown = data.in_countdown;
@@ -545,8 +670,9 @@ async function finishResumeCountdown() {
             0,
             gameState.countdownDuration - data.elapsed_seconds,
         );
-        const resumedHolds = Array.from(gameState.activeHolds.keys())
-            .filter(lane => gameState.heldLanes.has(lane));
+        const resumedHolds = Array.from(gameState.activeHolds.entries())
+            .filter(([lane, hold]) => hold.type === 'hold' && gameState.heldLanes.has(lane))
+            .map(([lane]) => lane);
         await Promise.all(resumedHolds.map(resumeHold));
         gameState.isPaused = false;
         gameState.isResumeCountdown = false;
@@ -564,16 +690,14 @@ async function finishResumeCountdown() {
         try {
             const response = await fetch(`/api/game/${gameState.sessionId}/pause`, {
                 method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ current_beat: gameState.currentBeat }),
             });
             if (!response.ok) throw new Error(`Pause recovery failed: ${response.status}`);
             const data = await response.json();
             applyGameUpdate(data);
             gameState.startTime = performance.now() - data.elapsed_seconds * 1000;
-            gameState.currentBeat = Math.max(
-                0,
-                (data.elapsed_seconds - gameState.countdownDuration) /
-                    gameState.beatmap.beat_duration,
-            );
+            gameState.currentBeat = data.current_beat;
             gameState.pausedBeat = gameState.currentBeat;
         } catch (recoveryError) {
             console.error('Error restoring pause after failed resume:', recoveryError);
@@ -587,6 +711,7 @@ async function finishResumeCountdown() {
 function quitGame() {
     if (!gameState.isPlaying || quitBtn.disabled) return;
     gameState.isPlaying = false;
+    stopBackingTrack();
     gameState.isPaused = false;
     gameState.isResumeCountdown = false;
     pauseOverlay.classList.remove('active');
@@ -603,6 +728,7 @@ function returnToMenu() {
     endedScreenTimeout = null;
     finaleScreenTimeout = null;
     gameState.isPlaying = false;
+    stopBackingTrack();
     gameState.isPaused = false;
     gameState.isResumeCountdown = false;
     gameScreen.classList.remove('active');
@@ -622,6 +748,13 @@ function handleKeyPress(e) {
         if (!gameState.isPaused) pauseGame();
         return;
     }
+    if (key === 'arrowleft' || key === 'arrowright') {
+        e.preventDefault();
+        if (gameState.isPaused || gameState.isResumeCountdown ||
+            gameState.inCountdown || e.repeat) return;
+        handleFlick(key === 'arrowleft' ? 'left' : 'right');
+        return;
+    }
     const laneIndex = LANE_KEYS.indexOf(key);
     if (laneIndex !== -1 && !e.repeat) {
         gameState.lanePressTime[laneIndex] = 0.14;
@@ -638,7 +771,8 @@ function handleKeyPress(e) {
     if (laneIndex !== -1) {
         e.preventDefault();
         gameState.heldLanes.add(laneIndex);
-        if (gameState.activeHolds.has(laneIndex)) {
+        const activeHold = gameState.activeHolds.get(laneIndex);
+        if (activeHold?.type === 'hold') {
             resumeHold(laneIndex);
             return;
         }
@@ -651,7 +785,10 @@ function handleKeyRelease(e) {
     if (laneIndex === -1) return;
     gameState.heldLanes.delete(laneIndex);
     if (gameState.isPaused || gameState.isResumeCountdown) return;
-    if (laneIndex !== -1 && gameState.activeHolds.has(laneIndex)) {
+    if (
+        laneIndex !== -1
+        && gameState.activeHolds.get(laneIndex)?.type === 'hold'
+    ) {
         e.preventDefault();
         releaseHold(laneIndex);
     }
@@ -677,30 +814,43 @@ async function resumeHold(lane) {
     }
 }
 
-async function handleNoteHit(lane) {
-    let targetNote = null;
-    let bestDiff = 0.3;
-    for (const note of gameState.beatmap.notes) {
-        if (gameState.hitNotes.has(note.id) || note.lane !== lane) continue;
-        const diff = Math.abs(note.beat - gameState.currentBeat);
-        if (diff < bestDiff) {
-            targetNote = note;
-            bestDiff = diff;
-        }
-    }
+async function handleNoteHit(lane, action = 'tap', direction = null) {
+    if (action === 'flick' && !gameState.beatmap.notes.some(note =>
+        note.type === 'flick' &&
+        note.lane === lane &&
+        note.direction === direction &&
+        !gameState.hitNotes.has(note.id) &&
+        Math.abs(note.beat - gameState.currentBeat) < 0.3
+    )) return;
     try {
         const response = await fetch(`/api/game/${gameState.sessionId}/hit`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 lane: lane,
-                current_beat: gameState.currentBeat
+                current_beat: gameState.currentBeat,
+                action,
+                direction,
             })
         });
 
+        if (!response.ok) throw new Error(`Note hit failed: ${response.status}`);
         const data = await response.json();
         gameState.score = data.score;
         gameState.combo = data.combo;
+        if (data.slide_checkpoint !== undefined && data.slide_checkpoint !== null) {
+            if (data.judgment) updateJudgmentCount(data.judgment);
+            updateGameUI();
+            return;
+        }
+        if (data.completed_hold) {
+            for (const [holdLane, hold] of gameState.activeHolds) {
+                if (hold.noteId === data.completed_hold.note_id) {
+                    gameState.activeHolds.delete(holdLane);
+                    break;
+                }
+            }
+        }
         if (data.hit_note_id !== null) {
             if (data.hold_started) {
                 gameState.hitNotes.add(data.hit_note_id);
@@ -709,6 +859,7 @@ async function handleNoteHit(lane) {
                     noteId: data.hit_note_id,
                     endBeat: data.hold_end_beat,
                     waypoints: data.hold_waypoints,
+                    type: data.note_type,
                 });
                 recordNoteJudgment(data.hit_note_id, data.judgment);
                 updateJudgmentCount(data.judgment);
@@ -723,6 +874,93 @@ async function handleNoteHit(lane) {
         updateGameUI();
     } catch (error) {
         console.error('Error handling hit:', error);
+    }
+}
+
+function handleFlick(direction) {
+    const target = gameState.beatmap.notes
+        .filter(note => note.type === 'flick' &&
+            note.direction === direction &&
+            !gameState.hitNotes.has(note.id))
+        .map(note => ({ note, diff: Math.abs(note.beat - gameState.currentBeat) }))
+        .filter(item => item.diff < 0.3)
+        .sort((a, b) => a.diff - b.diff)[0];
+    if (target) handleNoteHit(target.note.lane, 'flick', direction);
+}
+
+function laneAtClientX(clientX) {
+    const bounds = canvas.getBoundingClientRect();
+    const x = (clientX - bounds.left) * SCREEN_WIDTH / bounds.width;
+    for (let lane = 0; lane < LANE_COUNT; lane++) {
+        const laneBounds = laneBoundsAt(lane, HIT_ZONE_Y);
+        if (x >= laneBounds.left && x < laneBounds.right) return lane;
+    }
+    return null;
+}
+
+function handlePointerDown(event) {
+    if (!gameState.isPlaying || gameState.isPaused ||
+        gameState.isResumeCountdown || gameState.inCountdown) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    const lane = laneAtClientX(event.clientX);
+    if (lane === null) return;
+
+    event.preventDefault();
+    canvas.setPointerCapture(event.pointerId);
+    gameState.activePointers.set(event.pointerId, {
+        lane,
+        startLane: lane,
+        startX: event.clientX,
+    });
+    gameState.heldLanes.add(lane);
+    gameState.lanePressTime[lane] = 0.14;
+    const flickAtLane = gameState.beatmap.notes.some(note =>
+        note.type === 'flick' &&
+        note.lane === lane &&
+        !gameState.hitNotes.has(note.id) &&
+        Math.abs(note.beat - gameState.currentBeat) < 0.3
+    );
+    if (!flickAtLane) handleNoteHit(lane);
+}
+
+function handlePointerMove(event) {
+    const pointer = gameState.activePointers.get(event.pointerId);
+    if (!pointer) return;
+    const lane = laneAtClientX(event.clientX);
+    if (lane === null || lane === pointer.lane) return;
+
+    const followingSlide = Array.from(gameState.activeHolds.values())
+        .some(hold => hold.type === 'slide');
+    const previousLane = pointer.lane;
+    pointer.lane = lane;
+    if (followingSlide) {
+        if (!Array.from(gameState.activePointers.values()).some(
+            item => item !== pointer && item.lane === previousLane
+        )) {
+            gameState.heldLanes.delete(previousLane);
+        }
+        gameState.heldLanes.add(lane);
+        handleNoteHit(lane);
+    }
+}
+
+function handlePointerEnd(event, allowFlick) {
+    const pointer = gameState.activePointers.get(event.pointerId);
+    if (!pointer) return;
+    gameState.activePointers.delete(event.pointerId);
+    if (!Array.from(gameState.activePointers.values()).some(item => item.lane === pointer.lane)) {
+        gameState.heldLanes.delete(pointer.lane);
+    }
+    if (pointer.startLane !== pointer.lane &&
+        !Array.from(gameState.activePointers.values()).some(item => item.lane === pointer.startLane)) {
+        gameState.heldLanes.delete(pointer.startLane);
+    }
+
+    if (gameState.activeHolds.get(pointer.startLane)?.type === 'hold') {
+        releaseHold(pointer.startLane);
+    }
+    if (allowFlick && Math.abs(event.clientX - pointer.startX) >= 30) {
+        handleFlick(event.clientX < pointer.startX ? 'left' : 'right');
     }
 }
 
@@ -798,7 +1036,10 @@ async function updateGameState(dt) {
         const response = await fetch(`/api/game/${gameState.sessionId}/update`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ dt: dt })
+            body: JSON.stringify({
+                dt,
+                current_beat: gameState.currentBeat,
+            })
         });
 
         applyGameUpdate(await response.json());
@@ -832,6 +1073,7 @@ function applyGameUpdate(data) {
 
 async function showResults() {
     gameState.isPlaying = false;
+    stopBackingTrack();
     gameScreen.classList.remove('active');
     const showFailed = gameState.hype <= 0;
     finaleScreen.classList.toggle('defeated', showFailed);
@@ -870,6 +1112,7 @@ function showScoreResults() {
 
 function recordNoteJudgment(noteId, judgment) {
     if (!judgment) return;
+    playJudgmentClick();
     gameState.noteJudgments.set(noteId, {
         text: judgment,
         expiresAt: performance.now() + JUDGMENT_DISPLAY_MS,
@@ -881,6 +1124,41 @@ function recordNoteJudgment(noteId, judgment) {
         MISS: 'frustrated',
     }[judgment] || 'chill';
     gameState.playerMoodUntil = performance.now() + 1400;
+}
+
+function unlockJudgmentAudio() {
+    if (!judgmentAudioContext) {
+        const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextConstructor) {
+            console.error('Web Audio API is unavailable; judgment sounds are disabled.');
+            return;
+        }
+        judgmentAudioContext = new AudioContextConstructor();
+    }
+
+    if (judgmentAudioContext.state === 'suspended') {
+        judgmentAudioContext.resume().catch(error => {
+            console.error('Could not enable judgment sounds:', error);
+        });
+    }
+}
+
+function playJudgmentClick() {
+    if (!judgmentAudioContext || judgmentAudioContext.state !== 'running') return;
+
+    const now = judgmentAudioContext.currentTime;
+    const oscillator = judgmentAudioContext.createOscillator();
+    const gain = judgmentAudioContext.createGain();
+    oscillator.type = 'triangle';
+    oscillator.frequency.setValueAtTime(1480, now);
+    oscillator.frequency.exponentialRampToValueAtTime(720, now + 0.045);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.11, now + 0.002);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
+    oscillator.connect(gain);
+    gain.connect(judgmentAudioContext.destination);
+    oscillator.start(now);
+    oscillator.stop(now + 0.06);
 }
 
 function updateGameUI() {
@@ -912,10 +1190,18 @@ function gameLoop(now) {
 
     if (gameState.isPlaying && gameState.startTime) {
         const elapsed = (now - gameState.startTime) / 1000; // Convert to seconds
+        syncBackingTrack(elapsed);
         gameState.inCountdown = elapsed < gameState.countdownDuration;
         gameState.countdownRemaining = Math.max(0, gameState.countdownDuration - elapsed);
-        gameState.currentBeat = Math.max(0, elapsed - gameState.countdownDuration) /
-            gameState.beatmap.beat_duration;
+        const songSeconds = backingTrackUrl &&
+            gameState.backingTrackStarted &&
+            !gameState.backingTrackFailed &&
+            !backingTrack.ended
+            ? backingTrack.currentTime
+            : elapsed - gameState.countdownDuration;
+        gameState.currentBeat =
+            (songSeconds - gameState.audioOffsetSeconds) *
+            gameState.beatmap.bpm / 60;
 
         // Poll less often, without overlapping requests.
         if (now - (gameState.lastUpdateTime || 0) >= 100) {
@@ -974,6 +1260,7 @@ function renderGame() {
 
     // Draw countdown if in progress
     if (gameState.inCountdown) {
+        for (const note of gameState.beatmap.notes) drawNote(note);
         const countdownNum = Math.ceil(gameState.countdownRemaining);
         
         ctx.fillStyle = 'rgba(9, 9, 9, 0.68)';
@@ -1003,6 +1290,7 @@ function renderGame() {
                     gameState.currentBeat,
                     hold.endBeat,
                     true,
+                    hold.type,
                 );
             }
         }
@@ -1868,7 +2156,7 @@ function drawNote(note) {
     const holdEndBeat = note.hold_end_beat ?? note.end_beat ??
         (note.hold_duration ? note.beat + note.hold_duration : null);
     if (holdEndBeat && holdEndBeat > note.beat) {
-        drawHoldTrail(note.hold_waypoints, note.beat, holdEndBeat);
+        drawHoldTrail(note.hold_waypoints, note.beat, holdEndBeat, false, note.type);
     }
 
     const topY = head.y - noteHeight / 2;
@@ -1889,9 +2177,11 @@ function drawNote(note) {
     ctx.lineTo(bottomBounds.right, bottomY);
     ctx.lineTo(bottomBounds.left, bottomY);
     ctx.closePath();
-    const noteColor = holdEndBeat && holdEndBeat > note.beat
-        ? palette.accent
-        : palette.lanes[note.lane];
+    const noteColor = note.type === 'flick'
+        ? palette.hot
+        : holdEndBeat && holdEndBeat > note.beat
+            ? palette.accent
+            : palette.lanes[note.lane];
     ctx.fillStyle = noteColor;
     ctx.shadowColor = noteColor;
     ctx.shadowBlur = 8 + head.depth * 10;
@@ -1900,6 +2190,19 @@ function drawNote(note) {
     ctx.strokeStyle = 'rgba(255, 245, 255, 0.9)';
     ctx.lineWidth = 1;
     ctx.stroke();
+    if (note.type === 'flick') {
+        const centerX = laneCenterAt(note.lane, head.y);
+        const direction = note.direction === 'left' ? -1 : 1;
+        ctx.beginPath();
+        ctx.moveTo(centerX - direction * 13, head.y);
+        ctx.lineTo(centerX + direction * 13, head.y);
+        ctx.lineTo(centerX + direction * 5, head.y - 7);
+        ctx.moveTo(centerX + direction * 13, head.y);
+        ctx.lineTo(centerX + direction * 5, head.y + 7);
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+    }
     ctx.restore();
 }
 
@@ -1932,7 +2235,7 @@ function interpolateHoldWaypoint(waypoints, time) {
     };
 }
 
-function drawHoldTrail(waypoints, startBeat, endBeat, isActive = false) {
+function drawHoldTrail(waypoints, startBeat, endBeat, isActive = false, noteType = 'hold') {
     if (!waypoints || waypoints.length < 2) return;
 
     const palette = getGamePalette();
@@ -2005,7 +2308,7 @@ function drawHoldTrail(waypoints, startBeat, endBeat, isActive = false) {
             ctx.font = 'bold 10px Courier New';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'bottom';
-            ctx.fillText('RELEASE', endCenter, endY - 10);
+            ctx.fillText(noteType === 'slide' ? 'SLIDE' : 'RELEASE', endCenter, endY - 10);
         }
     }
     ctx.restore();

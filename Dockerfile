@@ -18,6 +18,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy application files
 COPY app.py .
 COPY main.py .
+COPY beatmap_loader.py .
+COPY beatmaps/ ./beatmaps/
 COPY templates/ ./templates/
 COPY static/ ./static/
 
